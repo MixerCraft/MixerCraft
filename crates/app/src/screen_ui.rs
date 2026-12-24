@@ -1,0 +1,460 @@
+//! Draws a plugin screen: the plugin sends a small tree of plain data, MixerCraft draws it in the
+//! app's theme and reports what the user did. See `docs/PLUGIN_SCREENS.md` for the vocabulary.
+//!
+//! The plugin owns the state. A control shows the value the plugin last sent, except while the user
+//! is working it (dragging a slider, typing), when their own value is shown so nothing jumps.
+
+use crate::style::Palette;
+use eframe::egui::{self, RichText};
+use serde_json::Value;
+use std::collections::{HashMap, HashSet};
+use std::time::{Duration, Instant};
+
+/// How deep and how big a screen may be; anything beyond is ignored, so a buggy plugin can't
+/// freeze the window.
+const MAX_DEPTH: usize = 12;
+/// Largest number of elements drawn from a plugin's screen.
+const MAX_NODES: usize = 3000;
+/// Longest text shown from a plugin.
+const MAX_TEXT: usize = 4000;
+/// Slider events are sent at most this often while dragging (the last value is always sent).
+const SLIDER_EVERY: Duration = Duration::from_millis(60);
+
+/// What the user did on a screen: `(element id, value)`.
+pub type ScreenEvent = (String, Value);
+
+/// A screen as the plugin last described it, plus what the user is doing to it right now.
+#[derive(Default)]
+pub struct ScreenState {
+    pub title: String,
+    pub tree: Value,
+    /// Values the user is editing (slider being dragged, text being typed), by element id.
+    local: HashMap<String, Value>,
+    last_sent: HashMap<String, Instant>,
+    busy: HashSet<String>,
+}
+
+impl ScreenState {
+    /// A screen as a plugin published it.
+    pub fn new(title: String, tree: Value) -> Self {
+        Self {
+            title,
+            tree,
+            ..Self::default()
+        }
+    }
+
+    /// The plugin sent a new picture of the screen.
+    pub fn replace(&mut self, title: String, tree: Value) {
+        self.title = title;
+        self.tree = tree;
+        // Keep only what the user is in the middle of.
+        let busy = std::mem::take(&mut self.busy);
+        self.local.retain(|k, _| busy.contains(k));
+        self.busy = busy;
+    }
+}
+
+/// Draw `state.tree` and return what the user did this frame.
+pub fn show(ui: &mut egui::Ui, state: &mut ScreenState, pal: &Palette) -> Vec<ScreenEvent> {
+    let mut cx = Cx {
+        pal,
+        events: Vec::new(),
+        nodes: 0,
+        busy_now: HashSet::new(),
+    };
+    let tree = state.tree.clone();
+    if tree.is_null() {
+        ui.label(RichText::new("This screen is empty.").color(pal.muted));
+    } else {
+        node(ui, &tree, state, &mut cx, 0);
+    }
+    state.busy = cx.busy_now;
+    cx.events
+}
+
+/// What is needed while drawing a screen.
+struct Cx<'a> {
+    pal: &'a Palette,
+    events: Vec<ScreenEvent>,
+    nodes: usize,
+    busy_now: HashSet<String>,
+}
+
+/// A text property, or "".
+fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
+    v.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+/// Cut text to the maximum length.
+fn clip(s: &str) -> String {
+    s.chars().take(MAX_TEXT).collect()
+}
+
+/// A true/false property.
+fn flag(v: &Value, key: &str, default: bool) -> bool {
+    v.get(key).and_then(Value::as_bool).unwrap_or(default)
+}
+
+/// A numeric property.
+fn number(v: &Value, key: &str) -> Option<f64> {
+    v.get(key).and_then(Value::as_f64)
+}
+
+/// Draw an element's children.
+fn children(ui: &mut egui::Ui, v: &Value, st: &mut ScreenState, cx: &mut Cx<'_>, depth: usize) {
+    if let Some(list) = v.get("children").and_then(Value::as_array) {
+        for c in list {
+            node(ui, c, st, cx, depth + 1);
+        }
+    }
+}
+
+/// Draw one element of a plugin screen.
+fn node(ui: &mut egui::Ui, v: &Value, st: &mut ScreenState, cx: &mut Cx<'_>, depth: usize) {
+    cx.nodes += 1;
+    if depth > MAX_DEPTH || cx.nodes > MAX_NODES {
+        return;
+    }
+    let pal = cx.pal;
+    let id = str_of(v, "id").to_string();
+    let enabled = flag(v, "enabled", true);
+    match str_of(v, "type") {
+        "column" => {
+            ui.vertical(|ui| children(ui, v, st, cx, depth));
+        }
+        "row" => {
+            ui.horizontal(|ui| children(ui, v, st, cx, depth));
+        }
+        "section" => {
+            let title = str_of(v, "title");
+            egui::Frame::new()
+                .fill(pal.raised)
+                .stroke(egui::Stroke::new(1.0, pal.divider))
+                .corner_radius(f32::from(pal.radius) + 2.0)
+                .inner_margin(10.0)
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    if !title.is_empty() {
+                        ui.label(RichText::new(clip(title)).strong().size(15.0));
+                        ui.add_space(4.0);
+                    }
+                    ui.vertical(|ui| children(ui, v, st, cx, depth));
+                });
+        }
+        "text" => {
+            let text = clip(str_of(v, "text"));
+            let rich = match str_of(v, "style") {
+                "heading" => RichText::new(text).heading(),
+                "muted" => RichText::new(text).color(pal.muted),
+                "small" => RichText::new(text).small().color(pal.muted),
+                "code" => RichText::new(text).monospace(),
+                "warn" => RichText::new(text).color(pal.warn),
+                "good" => RichText::new(text).color(pal.good),
+                "bad" => RichText::new(text).color(pal.bad),
+                _ => RichText::new(text),
+            };
+            let label = egui::Label::new(rich);
+            let resp = if flag(v, "truncate", false) {
+                ui.add(label.truncate())
+            } else {
+                ui.add(label)
+            };
+            if let Some(t) = v.get("tooltip").and_then(Value::as_str) {
+                resp.on_hover_text(clip(t));
+            }
+        }
+        "separator" => {
+            ui.separator();
+        }
+        "toggle" => {
+            let mut on = local(st, &id, v.get("value")).as_bool().unwrap_or(false);
+            let resp = ui.add_enabled(
+                enabled,
+                egui::Checkbox::new(&mut on, clip(str_of(v, "label"))),
+            );
+            tip(resp.clone(), v);
+            if resp.changed() && !id.is_empty() {
+                st.local.insert(id.clone(), Value::Bool(on));
+                cx.events.push((id, Value::Bool(on)));
+            }
+        }
+        "button" => {
+            let resp = ui.add_enabled(enabled, egui::Button::new(clip(str_of(v, "label"))));
+            tip(resp.clone(), v);
+            if resp.clicked() && !id.is_empty() {
+                cx.events.push((id, Value::Null));
+            }
+        }
+        "slider" => slider(ui, v, &id, enabled, st, cx),
+        "select" => {
+            let options: Vec<(String, String)> = v
+                .get("options")
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .take(500)
+                        .map(|o| match o {
+                            Value::String(s) => (s.clone(), s.clone()),
+                            _ => (
+                                o.get("value")
+                                    .map(|x| x.as_str().map_or_else(|| x.to_string(), String::from))
+                                    .unwrap_or_default(),
+                                clip(str_of(o, "label")),
+                            ),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default();
+            let current = local(st, &id, v.get("value"));
+            let current = current
+                .as_str()
+                .map_or_else(|| current.to_string(), String::from);
+            let shown = options
+                .iter()
+                .find(|(val, _)| *val == current)
+                .map_or_else(|| current.clone(), |(_, l)| l.clone());
+            ui.horizontal(|ui| {
+                label_of(ui, v);
+                let mut picked: Option<String> = None;
+                ui.add_enabled_ui(enabled, |ui| {
+                    egui::ComboBox::from_id_salt(("screen_select", &id))
+                        .icon(crate::widgets::chevron)
+                        .selected_text(shown)
+                        .show_ui(ui, |ui| {
+                            for (val, label) in &options {
+                                if ui.selectable_label(*val == current, label).clicked() {
+                                    picked = Some(val.clone());
+                                }
+                            }
+                        });
+                });
+                if let Some(p) = picked
+                    && !id.is_empty()
+                {
+                    st.local.insert(id.clone(), Value::String(p.clone()));
+                    cx.events.push((id.clone(), Value::String(p)));
+                }
+            });
+        }
+        "input" => {
+            let mut text = local(st, &id, v.get("value"))
+                .as_str()
+                .unwrap_or("")
+                .to_string();
+            ui.horizontal(|ui| {
+                label_of(ui, v);
+                let mut edit = egui::TextEdit::singleline(&mut text)
+                    .hint_text(clip(str_of(v, "placeholder")))
+                    .desired_width(
+                        number(v, "width").map_or(220.0, |w| w.clamp(40.0, 800.0) as f32),
+                    );
+                if flag(v, "password", false) {
+                    edit = edit.password(true);
+                }
+                let resp = ui.add_enabled(enabled, edit);
+                if resp.changed() {
+                    st.local.insert(id.clone(), Value::String(text.clone()));
+                }
+                if resp.has_focus() {
+                    cx.busy_now.insert(id.clone());
+                }
+                // Sent when the user finishes (Enter, or clicking elsewhere), not on every key.
+                if resp.lost_focus() && !id.is_empty() {
+                    cx.events.push((id.clone(), Value::String(text.clone())));
+                }
+            });
+        }
+        "meter" => {
+            let level = number(v, "value").unwrap_or(0.0).clamp(0.0, 1.0) as f32;
+            ui.horizontal(|ui| {
+                label_of(ui, v);
+                let w = number(v, "width").map_or(180.0, |w| w.clamp(40.0, 800.0) as f32);
+                let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 8.0), egui::Sense::hover());
+                ui.painter().rect_filled(rect, 4.0, pal.sunken);
+                let mut fill = rect;
+                fill.set_width(rect.width() * level);
+                ui.painter().rect_filled(fill, 4.0, pal.accent);
+            });
+        }
+        _ => {}
+    }
+}
+
+/// The value to show: what the user is editing, else what the plugin sent.
+fn local(st: &ScreenState, id: &str, from_plugin: Option<&Value>) -> Value {
+    st.local
+        .get(id)
+        .cloned()
+        .or_else(|| from_plugin.cloned())
+        .unwrap_or(Value::Null)
+}
+
+/// The label in front of an input.
+fn label_of(ui: &mut egui::Ui, v: &Value) {
+    let l = str_of(v, "label");
+    if !l.is_empty() {
+        let w = number(v, "labelWidth").map_or(140.0, |w| w.clamp(20.0, 400.0) as f32);
+        ui.add_sized(
+            [w, 20.0],
+            egui::Label::new(clip(l))
+                .truncate()
+                .halign(egui::Align::LEFT),
+        )
+        .on_hover_text(clip(l));
+    }
+}
+
+/// Attach the element's tooltip.
+fn tip(resp: egui::Response, v: &Value) {
+    if let Some(t) = v.get("tooltip").and_then(Value::as_str) {
+        resp.on_hover_text(clip(t));
+    }
+}
+
+/// A plugin screen's slider.
+fn slider(
+    ui: &mut egui::Ui,
+    v: &Value,
+    id: &str,
+    enabled: bool,
+    st: &mut ScreenState,
+    cx: &mut Cx<'_>,
+) {
+    let min = number(v, "min").unwrap_or(0.0);
+    let max = number(v, "max").unwrap_or(1.0).max(min + f64::EPSILON);
+    // 0..1 sliders read as percentages unless the plugin says otherwise.
+    let percent = flag(v, "percent", (min, max) == (0.0, 1.0));
+    let mut val = local(st, id, v.get("value"))
+        .as_f64()
+        .unwrap_or(min)
+        .clamp(min, max);
+    ui.horizontal(|ui| {
+        label_of(ui, v);
+        let mut s = egui::Slider::new(&mut val, min..=max).clamping(egui::SliderClamping::Always);
+        if percent {
+            s = s
+                .custom_formatter(|n, _| format!("{:.0}%", (n - min) / (max - min) * 100.0))
+                .custom_parser(|t| {
+                    t.trim_end_matches('%')
+                        .trim()
+                        .parse::<f64>()
+                        .ok()
+                        .map(|p| min + p / 100.0 * (max - min))
+                });
+        } else if let Some(suffix) = v.get("suffix").and_then(Value::as_str) {
+            s = s.suffix(suffix.to_string());
+        }
+        if let Some(step) = number(v, "step") {
+            s = s.step_by(step);
+        }
+        ui.spacing_mut().slider_width =
+            number(v, "width").map_or(200.0, |w| w.clamp(60.0, 800.0) as f32);
+        let resp = ui.add_enabled(enabled, s);
+        if resp.dragged() || resp.has_focus() {
+            cx.busy_now.insert(id.to_string());
+        }
+        if (resp.changed() || resp.drag_stopped()) && !id.is_empty() {
+            st.local.insert(id.to_string(), Value::from(val));
+            let due = resp.drag_stopped()
+                || st
+                    .last_sent
+                    .get(id)
+                    .is_none_or(|t| t.elapsed() >= SLIDER_EVERY);
+            if due {
+                st.last_sent.insert(id.to_string(), Instant::now());
+                cx.events.push((id.to_string(), Value::from(val)));
+            }
+        }
+    });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn run(
+        ctx: &egui::Context,
+        state: &mut ScreenState,
+        input: egui::RawInput,
+    ) -> Vec<ScreenEvent> {
+        let pal = Palette::fallback();
+        let mut events = Vec::new();
+        let mut out = ctx.run_ui(input, |ui| {
+            events.extend(show(ui, state, &pal));
+        });
+        out.textures_delta.clear();
+        events
+    }
+
+    fn big_tree() -> Value {
+        json!({"type":"column","children":[
+            {"type":"text","text":"Hello","style":"heading"},
+            {"type":"section","title":"Who","children":[
+                {"type":"row","children":[
+                    {"type":"text","text":"Ann"},
+                    {"type":"slider","id":"vol-ann","label":"Volume","value":0.5},
+                    {"type":"toggle","id":"mute-ann","label":"Mute","value":false}]}]},
+            {"type":"select","id":"mode","label":"Mode","value":"a","options":[{"value":"a","label":"A"},"b"]},
+            {"type":"input","id":"name","label":"Name","value":"x","placeholder":"p"},
+            {"type":"meter","value":0.4},
+            {"type":"button","id":"go","label":"Go"},
+            {"type":"separator"},
+            {"type":"mystery-element-from-the-future"}
+        ]})
+    }
+
+    #[test]
+    fn every_element_draws_and_unknown_ones_are_skipped() {
+        let ctx = egui::Context::default();
+        let mut st = ScreenState::new("T".into(), big_tree());
+        for _ in 0..3 {
+            assert!(run(&ctx, &mut st, egui::RawInput::default()).is_empty());
+        }
+        let mut empty = ScreenState::new("T".into(), Value::Null);
+        run(&ctx, &mut empty, egui::RawInput::default());
+    }
+
+    #[test]
+    fn a_hostile_tree_cannot_hang_the_window() {
+        // Absurdly deep, and absurdly wide.
+        let mut deep = json!({"type":"text","text":"bottom"});
+        for _ in 0..200 {
+            deep = json!({"type":"column","children":[deep]});
+        }
+        let wide = json!({"type":"column","children":
+            (0..20000).map(|_| json!({"type":"text","text":"x"})).collect::<Vec<_>>()});
+        let ctx = egui::Context::default();
+        for tree in [deep, wide] {
+            let mut st = ScreenState::new("T".into(), tree);
+            run(&ctx, &mut st, egui::RawInput::default());
+        }
+    }
+
+    #[test]
+    fn the_users_own_value_survives_a_redraw_only_while_they_hold_it() {
+        let mut st = ScreenState::new("T".into(), big_tree());
+        st.local.insert("vol-ann".into(), json!(0.9));
+        st.local.insert("name".into(), json!("typed"));
+        st.busy.insert("vol-ann".into());
+        st.replace("T".into(), big_tree());
+        assert_eq!(
+            st.local.get("vol-ann"),
+            Some(&json!(0.9)),
+            "still being dragged"
+        );
+        assert!(
+            !st.local.contains_key("name"),
+            "not being edited: the plugin's value wins"
+        );
+    }
+
+    #[test]
+    fn values_come_from_the_plugin_unless_the_user_changed_them() {
+        let mut st = ScreenState::new("T".into(), Value::Null);
+        assert_eq!(local(&st, "a", Some(&json!(0.3))), json!(0.3));
+        st.local.insert("a".into(), json!(0.8));
+        assert_eq!(local(&st, "a", Some(&json!(0.3))), json!(0.8));
+    }
+}

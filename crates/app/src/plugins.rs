@@ -1,0 +1,355 @@
+//! App-side state for each installed plugin: process, assignments it published, logs, stats.
+
+use mixercraft_plugin_host::manifest::SettingKind;
+use mixercraft_plugin_host::{
+    ButtonKind, IndicatorKind, InstalledPlugin, PluginEvent, PluginProcess, ToPlugin,
+};
+use serde_json::Value;
+use std::collections::{BTreeMap, VecDeque};
+use std::path::Path;
+use std::time::{Duration, Instant};
+
+/// How many of a plugin's log lines are kept.
+const MAX_LOG_LINES: usize = 500;
+
+/// Whether a plugin is running.
+#[derive(Debug, Clone, PartialEq)]
+pub enum RunState {
+    Stopped,
+    Running,
+    Failed(String),
+}
+
+/// Something a plugin offers to put on a fader.
+#[derive(Debug, Clone, Default)]
+pub struct PluginAssignment {
+    pub name: String,
+    pub volume: f32,
+    pub meter: f32,
+    pub muted: bool,
+    pub assigned: bool,
+    pub running: bool,
+    pub throttle_ms: u32,
+    last_sent: Option<Instant>,
+}
+
+/// Something a plugin offers to put on a button.
+#[derive(Debug, Clone, Default)]
+pub struct ButtonType {
+    pub name: String,
+    pub active: bool,
+}
+
+/// A plugin's memory and processor use.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Stats {
+    pub ram_kb: f64,
+    pub cpu_percent: f64,
+}
+
+/// An installed plugin and everything it has told us.
+pub struct PluginEntry {
+    pub installed: InstalledPlugin,
+    /// Found in MIDI Mixer's own plugin folder (read-only for us).
+    pub state: RunState,
+    pub logs: VecDeque<(String, String)>,
+    pub stats: Stats,
+    pub started: Option<Instant>,
+    pub assignments: BTreeMap<String, PluginAssignment>,
+    pub button_types: BTreeMap<String, ButtonType>,
+    /// Text a plugin set on its `status` settings (`$MM.setSettingsStatus`).
+    pub status_text: BTreeMap<String, String>,
+    /// The plugin's own info page (`PAGE.md`, else `README.md`).
+    pub page: Option<String>,
+    /// Screens (sub-menus) the plugin published, by id.
+    pub screens: BTreeMap<String, crate::screen_ui::ScreenState>,
+    process: Option<PluginProcess>,
+}
+
+impl PluginEntry {
+    /// A plugin that is installed but not yet started.
+    pub fn new(installed: InstalledPlugin) -> Self {
+        let page = ["PAGE.md", "README.md"]
+            .iter()
+            .find_map(|f| std::fs::read_to_string(installed.dir.join(f)).ok());
+        Self {
+            installed,
+            state: RunState::Stopped,
+            logs: VecDeque::new(),
+            stats: Stats::default(),
+            started: None,
+            assignments: BTreeMap::new(),
+            button_types: BTreeMap::new(),
+            status_text: BTreeMap::new(),
+            page,
+            screens: BTreeMap::new(),
+            process: None,
+        }
+    }
+
+    /// The plugin's unique id.
+    pub fn id(&self) -> &str {
+        &self.installed.manifest.id
+    }
+
+    /// Whether its process is alive.
+    pub fn is_running(&self) -> bool {
+        self.process.is_some()
+    }
+
+    /// Start the plugin's process.
+    pub fn start(&mut self, node: &Path, values: &BTreeMap<String, String>, data_dir: &Path) {
+        if self.process.is_some() {
+            return;
+        }
+        match PluginProcess::spawn(
+            node,
+            &self.installed,
+            typed_values(&self.installed, values),
+            data_dir,
+        ) {
+            Ok(p) => {
+                self.process = Some(p);
+                self.state = RunState::Running;
+                self.started = Some(Instant::now());
+                self.log("info", "plugin started");
+            }
+            Err(e) => {
+                self.state = RunState::Failed(e.to_string());
+                self.log("error", &e.to_string());
+            }
+        }
+    }
+
+    /// Ask the plugin to close, and end it if it does not.
+    pub fn stop(&mut self) {
+        crate::log_info!("Stopping the plugin {}", self.installed.manifest.id);
+        if let Some(mut p) = self.process.take() {
+            p.stop(Duration::from_secs(10));
+        }
+        self.assignments.clear();
+        self.button_types.clear();
+        self.screens.clear();
+        self.started = None;
+        if self.state == RunState::Running {
+            self.state = RunState::Stopped;
+        }
+        self.log("info", "plugin stopped");
+    }
+
+    /// Keep a line from the plugin.
+    pub fn log(&mut self, level: &str, message: &str) {
+        if self.logs.len() >= MAX_LOG_LINES {
+            self.logs.pop_front();
+        }
+        self.logs
+            .push_back((level.to_string(), message.to_string()));
+        // The plugin's own lines are at Detailed level in the program log, apart from problems.
+        let lvl = match level {
+            "error" => crate::logger::Level::Error,
+            "warn" => crate::logger::Level::Warn,
+            _ => crate::logger::Level::Debug,
+        };
+        crate::log_at!(lvl, "Plugin {}: {message}", self.installed.manifest.id);
+    }
+
+    /// Drain plugin events into state. Returns notification texts to show the user.
+    pub fn poll(&mut self) -> Vec<String> {
+        let Some(p) = self.process.as_mut() else {
+            return Vec::new();
+        };
+        let mut notes = Vec::new();
+        for ev in p.poll() {
+            match ev {
+                PluginEvent::Log { level, message } => self.log(&level, &message),
+                PluginEvent::Notification(m) => {
+                    notes.push(format!("{}: {m}", self.installed.manifest.name))
+                }
+                PluginEvent::Ready => {}
+                PluginEvent::AssignmentUpdated { id, name } => {
+                    let a = self
+                        .assignments
+                        .entry(id)
+                        .or_insert_with(|| PluginAssignment {
+                            volume: 1.0,
+                            throttle_ms: 50,
+                            ..Default::default()
+                        });
+                    if let Some(n) = name {
+                        a.name = n;
+                    }
+                }
+                PluginEvent::ButtonTypeUpdated { id, name } => {
+                    let b = self.button_types.entry(id).or_default();
+                    if let Some(n) = name {
+                        b.name = n;
+                    }
+                }
+                PluginEvent::Removed { id } => {
+                    self.assignments.remove(&id);
+                    self.button_types.remove(&id);
+                }
+                PluginEvent::ButtonIndicator { id, button, on } => match button {
+                    ButtonKind::Generic => {
+                        if let Some(b) = self.button_types.get_mut(&id) {
+                            b.active = on;
+                        }
+                    }
+                    other => {
+                        if let Some(a) = self.assignments.get_mut(&id) {
+                            match other {
+                                ButtonKind::Mute => a.muted = on,
+                                ButtonKind::Assign => a.assigned = on,
+                                ButtonKind::Run => a.running = on,
+                                ButtonKind::Generic => {}
+                            }
+                        }
+                    }
+                },
+                PluginEvent::Indicator {
+                    id,
+                    indicator,
+                    level,
+                } => {
+                    if let Some(a) = self.assignments.get_mut(&id) {
+                        match indicator {
+                            IndicatorKind::Volume => a.volume = level,
+                            IndicatorKind::Meter => a.meter = level,
+                        }
+                    }
+                }
+                PluginEvent::Throttle { id, ms } => {
+                    if let Some(a) = self.assignments.get_mut(&id) {
+                        a.throttle_ms = ms;
+                    }
+                }
+                PluginEvent::Screen { id, title, tree } => {
+                    // A plugin can't flood the window with screens.
+                    if self.screens.contains_key(&id) || self.screens.len() < 20 {
+                        match self.screens.get_mut(&id) {
+                            Some(s) => s.replace(title, tree),
+                            None => {
+                                self.screens
+                                    .insert(id, crate::screen_ui::ScreenState::new(title, tree));
+                            }
+                        }
+                    }
+                }
+                PluginEvent::ScreenRemoved { id } => {
+                    self.screens.remove(&id);
+                }
+                PluginEvent::SettingsStatus { key, text } => {
+                    self.status_text.insert(key, text);
+                }
+                PluginEvent::Stats {
+                    ram_kb,
+                    cpu_percent,
+                    ..
+                } => {
+                    self.stats = Stats {
+                        ram_kb,
+                        cpu_percent,
+                    }
+                }
+                PluginEvent::Exited { code } => {
+                    self.process = None;
+                    self.started = None;
+                    self.assignments.clear();
+                    self.button_types.clear();
+                    self.screens.clear();
+                    self.state = if code == Some(0) {
+                        RunState::Stopped
+                    } else {
+                        RunState::Failed(format!(
+                            "exited with code {}",
+                            code.map_or("?".into(), |c| c.to_string())
+                        ))
+                    };
+                    let msg = format!("plugin exited ({code:?})");
+                    self.log("warn", &msg);
+                    break;
+                }
+            }
+        }
+        notes
+    }
+
+    /// Tell the plugin what the user did on one of its screens.
+    pub fn send_screen_event(&mut self, screen: &str, element: &str, value: Value) {
+        if let Some(p) = self.process.as_ref() {
+            let _ = p.send(&ToPlugin::ScreenEvent {
+                screen: screen.into(),
+                element: element.into(),
+                value,
+            });
+        }
+    }
+
+    /// Forward a fader move, honouring the plugin's requested throttle. Keeps the local copy in
+    /// step so the UI and the engine's pickup logic see the new value immediately.
+    pub fn send_volume(&mut self, assignment_id: &str, volume: f32) {
+        let (Some(p), Some(a)) = (
+            self.process.as_ref(),
+            self.assignments.get_mut(assignment_id),
+        ) else {
+            return;
+        };
+        a.volume = volume;
+        let due = a
+            .last_sent
+            .is_none_or(|t| t.elapsed() >= Duration::from_millis(u64::from(a.throttle_ms)));
+        if due {
+            a.last_sent = Some(Instant::now());
+            let _ = p.send(&ToPlugin::Volume {
+                id: assignment_id.into(),
+                value: volume,
+            });
+        }
+    }
+
+    /// Tell the plugin one of its buttons was pressed.
+    pub fn press(&self, id: &str, button: ButtonKind) {
+        if let Some(p) = &self.process {
+            let _ = p.send(&ToPlugin::Press {
+                id: id.into(),
+                button,
+            });
+        }
+    }
+
+    /// Tell the plugin a button on its settings page was pressed.
+    pub fn settings_button(&self, key: &str) {
+        if let Some(p) = &self.process {
+            let _ = p.send(&ToPlugin::SettingsButton { key: key.into() });
+        }
+    }
+}
+
+impl Drop for PluginEntry {
+    fn drop(&mut self) {
+        if let Some(mut p) = self.process.take() {
+            p.stop(Duration::from_secs(2));
+        }
+    }
+}
+
+/// The user's text values, converted to the type each setting declares.
+fn typed_values(
+    plugin: &InstalledPlugin,
+    values: &BTreeMap<String, String>,
+) -> BTreeMap<String, Value> {
+    values
+        .iter()
+        .filter_map(|(k, v)| {
+            let kind = plugin.manifest.settings.get(k)?.kind;
+            let value = match kind {
+                SettingKind::Toggle => Value::Bool(v == "true"),
+                SettingKind::Integer | SettingKind::Slider => {
+                    v.parse::<f64>().ok().map(Value::from)?
+                }
+                _ => Value::String(v.clone()),
+            };
+            Some((k.clone(), value))
+        })
+        .collect()
+}
