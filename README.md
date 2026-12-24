@@ -103,7 +103,7 @@ A profile tells MixerCraft which controls your controller has. These are include
 
 Find more, or share yours, at **[MixerCraft-Profiles](https://github.com/MixerCraft/MixerCraft-Profiles)**, which
 you can also browse from the **Store** page. For any other controller, create a profile on the **Profiles** page
-and use MIDI learn, or import a MIDI Mixer profile.
+and use MIDI learn, or import a profile.
 
 ## Plugins
 
