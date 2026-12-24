@@ -1,0 +1,12 @@
+{
+  "name": "com.mixercraft.discord",
+  "version": "1.0.0",
+  "description": "Discord voice controls for MixerCraft and MIDI Mixer.",
+  "license": "ISC",
+  "main": "lib/index.js",
+  "dependencies": {
+    "conf": "^10.0.1",
+    "discord-rpc": "^3.2.0",
+    "midi-mixer-plugin": "^0.3.0"
+  }
+}
