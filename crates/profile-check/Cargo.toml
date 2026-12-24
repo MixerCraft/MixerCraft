@@ -1,0 +1,14 @@
+[package]
+name = "mixercraft-profile-check"
+description = "Checks MixerCraft / MIDI Mixer device profiles: the validator behind the MixerCraft-Profiles library."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "profile-check"
+path = "src/main.rs"
+
+[dependencies]
+mixercraft-core = { path = "../core" }
