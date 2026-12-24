@@ -1,0 +1,19 @@
+[package]
+name = "mixercraft-plugin-check"
+description = "Checks MixerCraft / MIDI Mixer plugin packages and builds the plugin store index: the tool behind the MixerCraft-Plugins repository."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "plugin-check"
+path = "src/main.rs"
+
+[dependencies]
+mixercraft-plugin-host = { path = "../plugin-host" }
+serde_json = { workspace = true }
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3"
