@@ -1,0 +1,358 @@
+{
+  "format": "mixercraft-profile-index",
+  "version": 1,
+  "generated": "2026-12-24T13:35:56Z",
+  "count": 12,
+  "profiles": [
+    {
+      "name": "Akai LPD8",
+      "manufacturer": "Akai",
+      "model": "LPD8",
+      "author": "MixerCraft",
+      "description": "Profile for the Akai LPD8: 8 mixer groups, 8 fader/knob controls, 8 buttons. Supports velocity pads.",
+      "version": "1.0.0",
+      "tags": [
+        "akai",
+        "velocity pads"
+      ],
+      "input": "LPD8",
+      "output": "LPD8",
+      "preset": true,
+      "file": "profiles/Akai LPD8.json",
+      "image": "img/Akai LPD8.png",
+      "size": 4105,
+      "sha256": "0650b66ef3026bab9314aa48b80a54b147052d3c56686fdf0255938954043254",
+      "groups": 8,
+      "faders": 8,
+      "buttons": 8,
+      "indicators": 0,
+      "features": [
+        "velocity pads"
+      ]
+    },
+    {
+      "name": "Akai MPK Mini mkII",
+      "manufacturer": "Akai",
+      "model": "MPK Mini mkII",
+      "author": "MixerCraft",
+      "description": "Profile for the Akai MPK Mini mkII: 8 mixer groups, 8 fader/knob controls, 8 buttons. Supports LED feedback, velocity pads.",
+      "version": "1.0.0",
+      "tags": [
+        "akai",
+        "led feedback",
+        "velocity pads"
+      ],
+      "input": "MPK Mini Mk II",
+      "output": "MPK Mini Mk II",
+      "preset": true,
+      "file": "profiles/Akai MPK Mini mkII.json",
+      "image": "img/Akai MPK Mini mkII.png",
+      "size": 6843,
+      "sha256": "99088a128e4c4a143a34177d5262b2740c6f1544518ff7775ece493a988bdf59",
+      "groups": 8,
+      "faders": 8,
+      "buttons": 8,
+      "indicators": 16,
+      "features": [
+        "LED feedback",
+        "velocity pads"
+      ]
+    },
+    {
+      "name": "Akai Professional Fire",
+      "manufacturer": "Akai Professional",
+      "model": "Fire",
+      "author": "MixerCraft",
+      "description": "Profile for the Akai Professional Fire: 6 mixer groups, 5 fader/knob controls, 21 buttons. Supports endless encoders, LED feedback.",
+      "version": "1.0.0",
+      "tags": [
+        "akai professional",
+        "endless encoders",
+        "led feedback"
+      ],
+      "input": "FL STUDIO FIRE",
+      "output": "FL STUDIO FIRE",
+      "preset": true,
+      "file": "profiles/Akai Professional Fire.json",
+      "image": "img/Akai Professional Fire.png",
+      "size": 11832,
+      "sha256": "9f8392c66e35a6fb8c6be64adcfbadc9fb17d2e14d108f9b992ea8b351ab8940",
+      "groups": 6,
+      "faders": 5,
+      "buttons": 21,
+      "indicators": 23,
+      "features": [
+        "endless encoders",
+        "LED feedback"
+      ]
+    },
+    {
+      "name": "Behringer X-Touch Extender",
+      "manufacturer": "Behringer",
+      "model": "X-Touch Extender",
+      "author": "MixerCraft",
+      "description": "Profile for the Behringer X-Touch Extender: 16 mixer groups, 16 fader/knob controls, 40 buttons. Supports endless encoders, pitch-bend faders, motor faders, level meters, LED feedback.",
+      "version": "1.0.0",
+      "tags": [
+        "behringer",
+        "endless encoders",
+        "pitch-bend faders",
+        "motor faders",
+        "level meters",
+        "led feedback"
+      ],
+      "input": "X-Touch-Ext",
+      "output": "X-Touch-Ext",
+      "preset": true,
+      "file": "profiles/Behringer X-Touch Extender.json",
+      "image": "img/Behringer X-Touch Extender.png",
+      "size": 25309,
+      "sha256": "2ba74c4b61b882472985710738c6e20d55923c0d7cef60e0b5e50882c5f1881a",
+      "groups": 16,
+      "faders": 16,
+      "buttons": 40,
+      "indicators": 24,
+      "features": [
+        "endless encoders",
+        "pitch-bend faders",
+        "motor faders",
+        "level meters",
+        "LED feedback"
+      ]
+    },
+    {
+      "name": "Behringer X-TOUCH MINI",
+      "manufacturer": "Behringer",
+      "model": "X-TOUCH MINI",
+      "author": "MixerCraft",
+      "description": "Profile for the Behringer X-TOUCH MINI: 9 mixer groups, 9 fader/knob controls, 26 buttons. Supports endless encoders, pitch-bend faders, LED feedback.",
+      "version": "1.0.0",
+      "tags": [
+        "behringer",
+        "endless encoders",
+        "pitch-bend faders",
+        "led feedback"
+      ],
+      "input": "X-TOUCH MINI",
+      "output": "X-TOUCH MINI",
+      "preset": true,
+      "file": "profiles/Behringer X-TOUCH MINI.json",
+      "image": "img/Behringer X-TOUCH MINI.png",
+      "size": 10550,
+      "sha256": "0095429d6db337f6e249079f026a0852558c7c9d341f08699d365d3f90f1347e",
+      "groups": 9,
+      "faders": 9,
+      "buttons": 26,
+      "indicators": 8,
+      "features": [
+        "endless encoders",
+        "pitch-bend faders",
+        "LED feedback"
+      ]
+    },
+    {
+      "name": "Behringer X32 Producer",
+      "manufacturer": "Behringer",
+      "model": "X32 Producer",
+      "author": "MixerCraft",
+      "description": "Profile for the Behringer X32 Producer: 8 mixer groups, 8 fader/knob controls, 24 buttons. Supports pitch-bend faders, motor faders, level meters, LED feedback.",
+      "version": "1.0.0",
+      "tags": [
+        "behringer",
+        "pitch-bend faders",
+        "motor faders",
+        "level meters",
+        "led feedback"
+      ],
+      "input": "X-USB MIDI IN",
+      "output": "X-USB MIDI OUT",
+      "preset": false,
+      "file": "profiles/Behringer X32 Producer.json",
+      "image": "img/Behringer X32 Producer.png",
+      "size": 16186,
+      "sha256": "a02a51ed016a59b898155f915a7c48158bf24ed84b749c640636ffa90b626cbe",
+      "groups": 8,
+      "faders": 8,
+      "buttons": 24,
+      "indicators": 16,
+      "features": [
+        "pitch-bend faders",
+        "motor faders",
+        "level meters",
+        "LED feedback"
+      ]
+    },
+    {
+      "name": "iCON Platform M+",
+      "manufacturer": "iCON",
+      "model": "Platform M+",
+      "author": "MixerCraft",
+      "description": "Profile for the iCON Platform M+: 17 mixer groups, 18 fader/knob controls, 56 buttons. Supports endless encoders, pitch-bend faders, motor faders, LED feedback.",
+      "version": "1.0.0",
+      "tags": [
+        "icon",
+        "endless encoders",
+        "pitch-bend faders",
+        "motor faders",
+        "led feedback"
+      ],
+      "input": "Platform M+",
+      "output": "Platform M+",
+      "preset": true,
+      "file": "profiles/iCON Platform M+.json",
+      "image": "img/iCON Platform M+.png",
+      "size": 25545,
+      "sha256": "17767cb8283d52a45f144a699f48e86478fa9d829ebb9295245dc077c24aacc8",
+      "groups": 17,
+      "faders": 18,
+      "buttons": 56,
+      "indicators": 9,
+      "features": [
+        "endless encoders",
+        "pitch-bend faders",
+        "motor faders",
+        "LED feedback"
+      ]
+    },
+    {
+      "name": "iCON QCON Pro G2",
+      "manufacturer": "iCON",
+      "model": "QCON Pro G2",
+      "author": "MixerCraft",
+      "description": "Profile for the iCON QCON Pro G2: 9 mixer groups, 17 fader/knob controls, 99 buttons. Supports endless encoders, pitch-bend faders, motor faders, level meters, LED feedback, velocity pads.",
+      "version": "1.0.0",
+      "tags": [
+        "icon",
+        "endless encoders",
+        "pitch-bend faders",
+        "motor faders",
+        "level meters",
+        "led feedback",
+        "velocity pads"
+      ],
+      "input": "iCON QCON Pro G2",
+      "output": "iCON QCON Pro G2",
+      "preset": true,
+      "file": "profiles/iCON QCON Pro G2.json",
+      "image": "img/iCON QCON Pro G2.png",
+      "size": 34229,
+      "sha256": "15fdf7faefaa4d207b91e2d17507f6791803086324fa610b834961f3b52247ff",
+      "groups": 9,
+      "faders": 17,
+      "buttons": 99,
+      "indicators": 17,
+      "features": [
+        "endless encoders",
+        "pitch-bend faders",
+        "motor faders",
+        "level meters",
+        "LED feedback",
+        "velocity pads"
+      ]
+    },
+    {
+      "name": "Korg nanoKONTROL Studio",
+      "manufacturer": "Korg",
+      "model": "nanoKONTROL Studio",
+      "author": "MixerCraft",
+      "description": "Profile for the Korg nanoKONTROL Studio: 17 mixer groups, 17 fader/knob controls, 44 buttons. Supports LED feedback.",
+      "version": "1.0.0",
+      "tags": [
+        "korg",
+        "led feedback"
+      ],
+      "input": "nanoKONTROL Studio CTRL",
+      "output": "nanoKONTROL Studio CTRL",
+      "preset": true,
+      "file": "profiles/Korg nanoKONTROL Studio.json",
+      "image": "img/Korg nanoKONTROL Studio.png",
+      "size": 20243,
+      "sha256": "00cccf6727556db865dcf4be94d0df7d249eec742cd1fa822d77dcf634f2144f",
+      "groups": 17,
+      "faders": 17,
+      "buttons": 44,
+      "indicators": 0,
+      "features": [
+        "LED feedback"
+      ]
+    },
+    {
+      "name": "Korg nanoKONTROL2",
+      "manufacturer": "Korg",
+      "model": "nanoKONTROL2",
+      "author": "MixerCraft",
+      "description": "Profile for the Korg nanoKONTROL2: 16 mixer groups, 16 fader/knob controls, 35 buttons. Supports LED feedback.",
+      "version": "1.0.0",
+      "tags": [
+        "korg",
+        "led feedback"
+      ],
+      "input": "nanoKONTROL2",
+      "output": "nanoKONTROL2",
+      "preset": true,
+      "file": "profiles/Korg nanoKONTROL2.json",
+      "image": "img/Korg nanoKONTROL2.png",
+      "size": 13567,
+      "sha256": "e5d3aec996e9b0c3a9edbfb81e3905c538702a5c5e4898fc5d8fc5c77b435a44",
+      "groups": 16,
+      "faders": 16,
+      "buttons": 35,
+      "indicators": 0,
+      "features": [
+        "LED feedback"
+      ]
+    },
+    {
+      "name": "Teenage Engineering OP-1",
+      "manufacturer": "Teenage Engineering",
+      "model": "OP-1",
+      "author": "MixerCraft",
+      "description": "Profile for the Teenage Engineering OP-1: 4 mixer groups, 4 fader/knob controls, 54 buttons. Supports endless encoders.",
+      "version": "1.0.0",
+      "tags": [
+        "teenage engineering",
+        "endless encoders"
+      ],
+      "input": "OP-1 Midi Device",
+      "output": "OP-1 Midi Device",
+      "preset": true,
+      "file": "profiles/Teenage Engineering OP-1.json",
+      "image": "img/Teenage Engineering OP-1.png",
+      "size": 10484,
+      "sha256": "4ba64eed4910566858f9f8e45c202c46d14d994ede5465b509683b2788077bca",
+      "groups": 4,
+      "faders": 4,
+      "buttons": 54,
+      "indicators": 0,
+      "features": [
+        "endless encoders"
+      ]
+    },
+    {
+      "name": "Worlde EasyControl.9",
+      "manufacturer": "Worlde",
+      "model": "EasyControl.9",
+      "author": "MixerCraft",
+      "description": "Profile for the Worlde EasyControl.9: 11 mixer groups, 11 fader/knob controls, 19 buttons. Supports LED feedback.",
+      "version": "1.0.0",
+      "tags": [
+        "worlde",
+        "led feedback"
+      ],
+      "input": "WORLDE easy control",
+      "output": "WORLDE easy control",
+      "preset": true,
+      "file": "profiles/Worlde EasyControl.9.json",
+      "image": "img/Worlde EasyControl.9.png",
+      "size": 8180,
+      "sha256": "21ddc51c065ae2dade04866e177101ae79b863f99c665132bad7578c1ee7cf8d",
+      "groups": 11,
+      "faders": 11,
+      "buttons": 19,
+      "indicators": 0,
+      "features": [
+        "LED feedback"
+      ]
+    }
+  ]
+}
