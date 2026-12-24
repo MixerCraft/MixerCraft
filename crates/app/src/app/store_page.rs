@@ -160,6 +160,9 @@ impl MixerCraft {
                             } else {
                                 format!(" ({skipped} things could not be imported)")
                             };
+                            if self.view.as_ref().is_some_and(|v| v.profile.name == p.name) {
+                                self.view = None;
+                            }
                             if first || replace && self.engine.profile().name == p.name {
                                 self.switch_profile(p.clone());
                             }
@@ -522,13 +525,13 @@ impl MixerCraft {
                 }
                 if ui
                     .add_sized([200.0, 44.0], egui::Button::new("Import from a file…"))
-                    .on_hover_text("A MIDI Mixer or MixerCraft profile (.json)")
+                    .on_hover_text("A profile (.json)")
                     .clicked()
                     && self.dialog.is_none()
                 {
                     self.dialog = Some(dialogs::open_file(
                         Purpose::ImportProfile,
-                        "MIDI Mixer profile",
+                        "Profile",
                         &["json"],
                     ));
                 }

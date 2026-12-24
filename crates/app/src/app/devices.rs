@@ -42,7 +42,7 @@ impl MixerCraft {
             }
             if let Some(ci) = self.learning.take() {
                 let address = msg.address();
-                self.edit(|p| {
+                self.edit_shown(|p| {
                     if let Some(c) = p.controls.get_mut(ci) {
                         c.address = address;
                     }

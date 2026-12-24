@@ -72,7 +72,12 @@ fn every_page_and_tab_draws_without_panicking() {
         frames(&mut app, &ctx, 3);
     }
     app.page = Page::Profiles;
-    for tab in [ProfileTab::Assign, ProfileTab::Groups, ProfileTab::Controls] {
+    for tab in [
+        ProfileTab::Assign,
+        ProfileTab::Groups,
+        ProfileTab::Controls,
+        ProfileTab::Lights,
+    ] {
         app.profile_tab = tab;
         frames(&mut app, &ctx, 3);
     }
@@ -134,7 +139,12 @@ fn every_shipped_profile_draws_on_every_profile_page() {
         app.switch_profile(p);
         for page in [Page::Mixer, Page::Profiles, Page::Buttons] {
             app.page = page;
-            for tab in [ProfileTab::Assign, ProfileTab::Groups, ProfileTab::Controls] {
+            for tab in [
+                ProfileTab::Assign,
+                ProfileTab::Groups,
+                ProfileTab::Controls,
+                ProfileTab::Lights,
+            ] {
                 app.profile_tab = tab;
                 frames(&mut app, &ctx, 2);
             }
@@ -171,17 +181,22 @@ fn deleting_a_profile_asks_first_and_then_removes_its_file() {
 #[test]
 fn copy_rename_and_new_profiles_are_saved_as_files() {
     let (mut app, root) = app("copy");
+    let loaded = app.engine.profile().id.clone();
     app.copy_profile();
-    assert!(!app.engine.profile().preset);
-    let copy_name = app.engine.profile().name.clone();
+    assert_eq!(
+        app.engine.profile().id,
+        loaded,
+        "a copy is shown, not loaded"
+    );
+    assert!(!app.shown().preset);
+    let copy_name = app.shown().name.clone();
     assert!(
         root.join("Profiles")
             .join(format!("{copy_name}.json"))
             .exists()
     );
-    app.rename_profile("My Renamed Mixer".into());
-    app.profile_dirty = Some(Instant::now() - Duration::from_secs(5));
-    app.save_profile_if_due();
+    app.rename_shown("My Renamed Mixer".into());
+    app.save_profile_if_due_now();
     assert!(root.join("Profiles/My Renamed Mixer.json").exists());
     assert!(
         !root
@@ -250,7 +265,12 @@ fn pages_draw_at_every_scale_and_window_size() {
                 Page::Settings,
             ] {
                 app.page = page;
-                for tab in [ProfileTab::Assign, ProfileTab::Groups, ProfileTab::Controls] {
+                for tab in [
+                    ProfileTab::Assign,
+                    ProfileTab::Groups,
+                    ProfileTab::Controls,
+                    ProfileTab::Lights,
+                ] {
                     app.profile_tab = tab;
                     let input = egui::RawInput {
                         screen_rect: Some(egui::Rect::from_min_size(
@@ -290,14 +310,24 @@ fn an_install_with_no_profiles_or_plugins_still_works() {
         Page::Settings,
     ] {
         app.page = page;
-        for tab in [ProfileTab::Assign, ProfileTab::Groups, ProfileTab::Controls] {
+        for tab in [
+            ProfileTab::Assign,
+            ProfileTab::Groups,
+            ProfileTab::Controls,
+            ProfileTab::Lights,
+        ] {
             app.profile_tab = tab;
             frames(&mut app, &ctx, 2);
         }
     }
     app.new_profile();
     app.page = Page::Profiles;
-    for tab in [ProfileTab::Assign, ProfileTab::Groups, ProfileTab::Controls] {
+    for tab in [
+        ProfileTab::Assign,
+        ProfileTab::Groups,
+        ProfileTab::Controls,
+        ProfileTab::Lights,
+    ] {
         app.profile_tab = tab;
         frames(&mut app, &ctx, 2);
     }
@@ -1453,5 +1483,44 @@ fn back_and_forward_walk_through_the_pages_visited() {
     frames(&mut app, &ctx, 2);
     press(&mut app, &ctx, egui::Key::ArrowRight);
     assert!(app.page == Page::Buttons, "nothing ahead any more");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_viewed_profile_is_edited_and_saved_without_loading_it() {
+    let (mut app, root) = app("view");
+    let loaded = app.engine.profile().clone();
+    let other = app
+        .profiles
+        .iter()
+        .find(|p| p.id != loaded.id)
+        .cloned()
+        .unwrap();
+    assert!(other.preset);
+    app.view_profile(other.clone());
+    app.page = Page::Profiles;
+    let ctx = egui::Context::default();
+    for tab in [
+        ProfileTab::Assign,
+        ProfileTab::Groups,
+        ProfileTab::Controls,
+        ProfileTab::Lights,
+    ] {
+        app.profile_tab = tab;
+        frames(&mut app, &ctx, 3);
+    }
+    let count = other.groups.len();
+    app.edit_shown(|p| p.groups.push(Default::default()));
+    app.save_profile_if_due_now();
+    assert_eq!(
+        app.engine.profile(),
+        &loaded,
+        "the loaded profile is untouched"
+    );
+    let saved = app.profiles.iter().find(|p| p.id == other.id).unwrap();
+    assert_eq!(saved.groups.len(), count + 1);
+    assert!(saved.preset, "editing keeps the preset flag");
+    app.view_profile(loaded);
+    assert!(app.view.is_none());
     let _ = std::fs::remove_dir_all(root);
 }

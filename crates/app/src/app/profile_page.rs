@@ -1,12 +1,83 @@
 //! Editing, saving, importing and switching profiles, and the Profiles page.
 
 use super::*;
+use crate::widgets;
+
+/// A profile being looked at and edited without being loaded.
+pub(super) struct View {
+    /// The profile as edited so far.
+    pub(super) profile: Profile,
+    /// The name its file currently has.
+    saved_as: String,
+    /// Set when it changed; it is saved shortly after the last edit.
+    dirty: Option<Instant>,
+}
 
 impl MixerCraft {
-    /// Note that the profile changed and needs saving (built-in presets are never saved over).
+    /// Note that the loaded profile changed and needs saving.
     pub(super) fn mark_dirty(&mut self) {
-        if !self.engine.profile().preset {
-            self.profile_dirty = Some(Instant::now());
+        self.profile_dirty = Some(Instant::now());
+    }
+
+    /// The profile shown on the Profiles page: the one being viewed, else the loaded one.
+    pub(super) fn shown(&self) -> &Profile {
+        self.view
+            .as_ref()
+            .map_or_else(|| self.engine.profile(), |v| &v.profile)
+    }
+
+    /// Change the profile shown on the Profiles page and mark it for saving.
+    pub(super) fn edit_shown(&mut self, f: impl FnOnce(&mut Profile)) {
+        match &mut self.view {
+            Some(v) => {
+                f(&mut v.profile);
+                v.dirty = Some(Instant::now());
+            }
+            None => self.edit(f),
+        }
+    }
+
+    /// Show a profile on the Profiles page without loading it.
+    pub(super) fn view_profile(&mut self, profile: Profile) {
+        self.save_profile_if_due_now();
+        self.learning = None;
+        self.sel_group = 0;
+        self.sel_control = 0;
+        self.view = (profile.id != self.engine.profile().id).then(|| View {
+            saved_as: profile.name.clone(),
+            profile,
+            dirty: None,
+        });
+    }
+
+    /// Save the viewed profile shortly after the last change to it.
+    fn save_view_if_due(&mut self) {
+        let Some(v) = &mut self.view else { return };
+        if v.dirty
+            .is_none_or(|at| at.elapsed() < Duration::from_millis(600))
+        {
+            return;
+        }
+        v.dirty = None;
+        // Renamed to a name another profile already uses: never overwrite it.
+        let name = v.profile.name.clone();
+        if v.saved_as != name && self.profile_store.exists(&name) {
+            let unique = self.profile_store.unique_name(&name);
+            self.rename_shown(unique);
+            if let Some(v) = &mut self.view {
+                v.dirty = None;
+            }
+        }
+        let Some(v) = &mut self.view else { return };
+        match self.profile_store.save(&v.profile) {
+            Ok(()) => {
+                if v.saved_as != v.profile.name {
+                    let _ = self.profile_store.delete(&v.saved_as);
+                    v.saved_as = v.profile.name.clone();
+                }
+                self.refresh_profiles();
+            }
+            Err(e) => self.notify(format!("Could not save profile: {e}")),
         }
     }
 
@@ -18,19 +89,18 @@ impl MixerCraft {
 
     /// Save the profile shortly after the last change to it.
     pub(super) fn save_profile_if_due(&mut self) {
+        self.save_view_if_due();
         let Some(at) = self.profile_dirty else { return };
         if at.elapsed() < Duration::from_millis(600) {
             return;
         }
         self.profile_dirty = None;
-        if self.engine.profile().preset {
-            return;
-        }
         // Renamed to a name another profile already uses: never overwrite it.
         let name = self.engine.profile().name.clone();
         if self.saved_as != name && self.profile_store.exists(&name) {
             let unique = self.profile_store.unique_name(&name);
-            self.rename_profile(unique);
+            self.rename_loaded(unique);
+            self.profile_dirty = None;
         }
         let p = self.engine.profile().clone();
         match self.profile_store.save(&p) {
@@ -55,19 +125,38 @@ impl MixerCraft {
         }
     }
 
-    /// Rename the active profile. Its id follows the name, so saved target assignments and button
-    /// actions move with it.
-    pub(super) fn rename_profile(&mut self, new_name: String) {
+    /// Rename the profile shown on the Profiles page. Its id follows the name, so saved target
+    /// assignments and button actions move with it.
+    pub(super) fn rename_shown(&mut self, new_name: String) {
+        if self.view.is_none() {
+            return self.rename_loaded(new_name);
+        }
+        let old_id = self.shown().id.clone();
+        let new_id = Profile::id_from_name(&new_name);
+        self.edit_shown(|p| {
+            p.name = new_name;
+            p.id = new_id.clone();
+        });
+        self.move_saved_settings(&old_id, &new_id);
+    }
+
+    /// Rename the loaded profile.
+    fn rename_loaded(&mut self, new_name: String) {
         let old_id = self.engine.profile().id.clone();
         let new_id = Profile::id_from_name(&new_name);
         self.edit(|p| {
             p.name = new_name;
             p.id = new_id.clone();
         });
+        self.move_saved_settings(&old_id, &new_id);
+    }
+
+    /// Move what was saved for a profile's channels and buttons to its new id.
+    fn move_saved_settings(&mut self, old_id: &str, new_id: &str) {
         if old_id != new_id {
             self.store.update(|s| {
-                if let Some(t) = s.mixer.targets.remove(&old_id) {
-                    s.mixer.targets.insert(new_id.clone(), t);
+                if let Some(t) = s.mixer.targets.remove(old_id) {
+                    s.mixer.targets.insert(new_id.to_string(), t);
                 }
                 let prefix = format!("{old_id}|");
                 let moved: Vec<(String, String)> = s
@@ -90,6 +179,7 @@ impl MixerCraft {
     /// Start using another profile.
     pub(super) fn switch_profile(&mut self, profile: Profile) {
         self.save_profile_if_due_now();
+        self.view = None;
         let pickup = self.engine.pickup;
         let name = profile.name.clone();
         crate::log_info!("Loading the profile \"{name}\"");
@@ -127,13 +217,19 @@ impl MixerCraft {
 
     /// Save any pending profile change immediately.
     pub(super) fn save_profile_if_due_now(&mut self) {
-        if self.profile_dirty.is_some() {
-            self.profile_dirty = Some(Instant::now() - Duration::from_secs(10));
+        let long_ago = Instant::now() - Duration::from_secs(10);
+        let viewed = self.view.as_mut().and_then(|v| v.dirty.as_mut());
+        let mut pending = false;
+        for at in viewed.into_iter().chain(self.profile_dirty.as_mut()) {
+            *at = long_ago;
+            pending = true;
+        }
+        if pending {
             self.save_profile_if_due();
         }
     }
 
-    /// Import a MIDI Mixer profile file.
+    /// Import a profile file.
     pub(super) fn import_profile_file(&mut self, path: &Path) {
         crate::log_info!("Importing a profile from {}", path.display());
         match self.profile_store.import_file(path) {
@@ -152,9 +248,9 @@ impl MixerCraft {
         }
     }
 
-    /// Save the current profile to a file of the user's choosing.
+    /// Save the shown profile to a file of the user's choosing.
     pub(super) fn export_profile_to(&mut self, path: &Path) {
-        match ProfileStore::export_file(self.engine.profile(), path) {
+        match ProfileStore::export_file(self.shown(), path) {
             Ok(()) => self.notify(format!("Exported to {}", path.display())),
             Err(e) => self.notify(format!("Could not export: {e}")),
         }
@@ -172,16 +268,17 @@ impl MixerCraft {
         self.switch_profile(p);
     }
 
-    /// Make an editable copy of the current profile.
+    /// Make a copy of the shown profile and open it.
     pub(super) fn copy_profile(&mut self) {
-        let mut copy = self.engine.profile().copy_for_editing();
+        self.save_profile_if_due_now();
+        let mut copy = self.shown().copy();
         copy.name = self.profile_store.unique_name(&copy.name);
         copy.id = Profile::id_from_name(&copy.name);
         if let Err(e) = self.profile_store.save(&copy) {
             return self.notify(format!("Could not copy the profile: {e}"));
         }
         self.refresh_profiles();
-        self.switch_profile(copy);
+        self.view_profile(copy);
     }
 
     /// Delete a profile file (after the user confirmed) and clean up what was saved for it.
@@ -199,6 +296,9 @@ impl MixerCraft {
         });
         self.notify(format!("Deleted “{}”", p.name));
         let was_active = self.engine.profile().id == id;
+        if self.view.as_ref().is_some_and(|v| v.profile.id == id) {
+            self.view = None;
+        }
         self.refresh_profiles();
         if was_active {
             self.profile_dirty = None;
@@ -332,13 +432,13 @@ impl MixerCraft {
                     }
                     if ui
                         .button("Import…")
-                        .on_hover_text("Import a MIDI Mixer profile (.json)")
+                        .on_hover_text("Import a profile (.json)")
                         .clicked()
                         && self.dialog.is_none()
                     {
                         self.dialog = Some(dialogs::open_file(
                             Purpose::ImportProfile,
-                            "MIDI Mixer profile",
+                            "Profile",
                             &["json"],
                         ));
                     }
@@ -353,7 +453,8 @@ impl MixerCraft {
                 }
                 ui.separator();
                 let active = self.engine.profile().id.clone();
-                let mut load: Option<Profile> = None;
+                let open = self.shown().id.clone();
+                let mut view: Option<Profile> = None;
                 egui::ScrollArea::vertical().show(ui, |ui| {
                     for (title, presets) in [("My profiles", false), ("Presets", true)] {
                         let rows: Vec<&Profile> = self
@@ -369,23 +470,21 @@ impl MixerCraft {
                         for p in rows {
                             ui.horizontal(|ui| {
                                 dot(ui, p.id == active);
-                                if ui.selectable_label(p.id == active, &p.name).clicked() {
-                                    load = Some(p.clone());
+                                if ui.selectable_label(p.id == open, &p.name).clicked() {
+                                    view = Some(p.clone());
                                 }
                             });
                         }
                     }
                     ui.add_space(8.0);
                     ui.label(
-                        RichText::new(
-                            "Drop a MIDI Mixer profile (.json) on this window to import it.",
-                        )
-                        .small()
-                        .color(pal.muted),
+                        RichText::new("Drop a profile (.json) on this window to import it.")
+                            .small()
+                            .color(pal.muted),
                     );
                 });
-                if let Some(p) = load.filter(|p| p.id != active) {
-                    self.switch_profile(p);
+                if let Some(p) = view.filter(|p| p.id != open) {
+                    self.view_profile(p);
                 }
             }
         }
@@ -393,13 +492,13 @@ impl MixerCraft {
 
     /// Draw the Profiles page.
     pub(super) fn profile_page(&mut self, ui: &mut egui::Ui) {
-        let preset = self.engine.profile().preset;
-        let mut name = self.engine.profile().name.clone();
+        let preset = self.shown().preset;
+        let loaded = self.view.is_none();
+        let mut name = self.shown().name.clone();
         let pal = self.style.palette.clone();
+        let mut load = false;
         ui.horizontal(|ui| {
-            if preset {
-                ui.heading(&name);
-            } else if ui
+            if ui
                 .add(
                     egui::TextEdit::singleline(&mut name)
                         .font(egui::TextStyle::Heading)
@@ -408,35 +507,60 @@ impl MixerCraft {
                 .changed()
                 && !name.trim().is_empty()
             {
-                self.rename_profile(name.clone());
+                self.rename_shown(name.clone());
             }
-            badge(ui, "Loaded", pal.good);
-            if preset {
-                badge(ui, "Preset · read-only", pal.faint);
+            const LAMP_W: f32 = 100.0;
+            ui.add_space(6.0);
+            if loaded {
+                let lit = Some(pal.good);
+                widgets::lamp(ui, &pal, "Loaded", lit, None, LAMP_W, egui::Sense::hover());
+            } else {
+                let click = egui::Sense::click();
+                load = widgets::lamp(ui, &pal, "Load", None, None, LAMP_W, click)
+                    .on_hover_text("Use this profile with your controller")
+                    .clicked();
             }
+            ui.add_space(6.0);
+            // Gold like a locked channel for a preset, uncoloured like an unlocked one otherwise.
+            let [r, g, b] = self.store.get().mixer.colours.locked;
+            let gold = preset.then(|| Color32::from_rgb(r, g, b));
+            widgets::lamp(ui, &pal, "Preset", gold, None, LAMP_W, egui::Sense::hover())
+                .on_hover_text(if preset {
+                    "This profile came with MixerCraft or its store"
+                } else {
+                    "This profile is not a preset"
+                });
         });
+        if load {
+            self.save_profile_if_due_now();
+            let id = self.shown().id.clone();
+            if let Some(p) = self.profiles.iter().find(|p| p.id == id).cloned() {
+                self.switch_profile(p);
+            }
+            return;
+        }
         ui.horizontal(|ui| {
             if ui
                 .button("Copy")
-                .on_hover_text("Make an editable copy")
+                .on_hover_text("Make a copy of this profile")
                 .clicked()
             {
                 self.copy_profile();
             }
             if ui
                 .button("Export…")
-                .on_hover_text("Save this profile as a MIDI Mixer .json file")
+                .on_hover_text("Save this profile as a .json file")
                 .clicked()
                 && self.dialog.is_none()
             {
                 let file = format!(
                     "{}.json",
-                    mixercraft_core::safe_file_name(&self.engine.profile().name)
+                    mixercraft_core::safe_file_name(&self.shown().name)
                 );
                 self.dialog = Some(dialogs::save_file(
                     Purpose::ExportProfile,
                     &file,
-                    "MIDI Mixer profile",
+                    "Profile",
                     &["json"],
                 ));
             }
@@ -445,11 +569,66 @@ impl MixerCraft {
                 .on_hover_text("Delete this profile")
                 .clicked()
             {
-                self.confirm_delete = Some(self.engine.profile().id.clone());
+                self.confirm_delete = Some(self.shown().id.clone());
             }
         });
         ui.add_space(4.0);
 
+        if loaded {
+            self.port_row(ui);
+        }
+        ui.separator();
+
+        ui.horizontal_top(|ui| {
+            ui.vertical(|ui| {
+                ui.set_width(100.0);
+                for (tab, label) in [
+                    (ProfileTab::Assign, "Assign"),
+                    (ProfileTab::Groups, "Groups"),
+                    (ProfileTab::Controls, "Controls"),
+                    (ProfileTab::Lights, "Lights"),
+                ] {
+                    if ui
+                        .add_sized(
+                            [92.0, 34.0],
+                            egui::Button::selectable(self.profile_tab == tab, label),
+                        )
+                        .clicked()
+                    {
+                        self.profile_tab = tab;
+                    }
+                }
+            });
+            ui.separator();
+            match self.profile_tab {
+                ProfileTab::Assign => {
+                    ui.vertical(|ui| self.assign_tab(ui));
+                }
+                // These are wide tables: scroll sideways as well as up and down when they don't fit.
+                ProfileTab::Groups => {
+                    egui::ScrollArea::both()
+                        .id_salt("groups_scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.groups_tab(ui));
+                }
+                ProfileTab::Lights => {
+                    egui::ScrollArea::both()
+                        .id_salt("lights_scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.lights_tab(ui));
+                }
+                ProfileTab::Controls => {
+                    egui::ScrollArea::both()
+                        .id_salt("controls_scroll")
+                        .auto_shrink([false, false])
+                        .show(ui, |ui| self.controls_tab(ui));
+                }
+            }
+        });
+    }
+
+    /// The MIDI ports used for the loaded profile.
+    fn port_row(&mut self, ui: &mut egui::Ui) {
         let prefs = self.store.get().midi.clone();
         let (in_ports, out_ports) = (self.in_ports.clone(), self.out_ports.clone());
         let (want_in, want_out) = (
@@ -477,58 +656,12 @@ impl MixerCraft {
                 },
             );
         });
-        ui.separator();
-
-        ui.horizontal_top(|ui| {
-            ui.vertical(|ui| {
-                ui.set_width(100.0);
-                for (tab, label) in [
-                    (ProfileTab::Assign, "Assign"),
-                    (ProfileTab::Groups, "Groups"),
-                    (ProfileTab::Controls, "Controls"),
-                ] {
-                    if ui
-                        .add_sized(
-                            [92.0, 34.0],
-                            egui::Button::selectable(self.profile_tab == tab, label),
-                        )
-                        .clicked()
-                    {
-                        self.profile_tab = tab;
-                    }
-                }
-            });
-            ui.separator();
-            match self.profile_tab {
-                ProfileTab::Assign => {
-                    ui.vertical(|ui| self.assign_tab(ui));
-                }
-                // These are wide tables: scroll sideways as well as up and down when they don't fit.
-                ProfileTab::Groups => {
-                    egui::ScrollArea::both()
-                        .id_salt("groups_scroll")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| self.groups_tab(ui, preset));
-                }
-                ProfileTab::Controls => {
-                    egui::ScrollArea::both()
-                        .id_salt("controls_scroll")
-                        .auto_shrink([false, false])
-                        .show(ui, |ui| self.controls_tab(ui, preset));
-                }
-            }
-        });
     }
 
     /// The Assign tab: which button assigns which channel.
     pub(super) fn assign_tab(&mut self, ui: &mut egui::Ui) {
-        let names: Vec<String> = self
-            .engine
-            .profile()
-            .groups
-            .iter()
-            .map(|g| g.name.clone())
-            .collect();
+        let loaded = self.view.is_none();
+        let names: Vec<String> = self.shown().groups.iter().map(|g| g.name.clone()).collect();
         if names.is_empty() {
             ui.label(RichText::new("No groups yet. Add some on the Groups tab.").weak());
         }
@@ -536,24 +669,28 @@ impl MixerCraft {
             for (g, name) in names.iter().enumerate() {
                 ui.horizontal(|ui| {
                     ui.add_sized([110.0, 24.0], egui::Label::new(name));
-                    self.target_combo(ui, g, 420.0, PickerStyle::Field);
+                    if loaded {
+                        self.target_combo(ui, g, 420.0, PickerStyle::Field);
+                    } else {
+                        self.saved_target_combo(ui, g, 420.0);
+                    }
                 });
             }
         });
     }
 
     /// The Groups tab: the channels and the controls that belong to each.
-    pub(super) fn groups_tab(&mut self, ui: &mut egui::Ui, preset: bool) {
-        let profile = self.engine.profile().clone();
+    pub(super) fn groups_tab(&mut self, ui: &mut egui::Ui) {
+        let profile = self.shown().clone();
         self.sel_group = self.sel_group.min(profile.groups.len().saturating_sub(1));
         ui.horizontal_top(|ui| {
             ui.vertical(|ui| {
                 ui.set_width(180.0);
                 ui.horizontal(|ui| {
                     ui.strong("Groups");
-                    if ui.add_enabled(!preset, egui::Button::new("+")).clicked() {
-                        self.edit(|p| p.groups.push(Group::default()));
-                        self.sel_group = self.engine.profile().groups.len() - 1;
+                    if ui.button("+").clicked() {
+                        self.edit_shown(|p| p.groups.push(Group::default()));
+                        self.sel_group = self.shown().groups.len() - 1;
                     }
                 });
                 egui::ScrollArea::vertical()
@@ -607,19 +744,11 @@ impl MixerCraft {
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
                     changed |= ui
-                        .add_enabled(
-                            !preset,
-                            egui::TextEdit::singleline(&mut g.name).desired_width(240.0),
-                        )
+                        .add(egui::TextEdit::singleline(&mut g.name).desired_width(240.0))
                         .changed();
-                    if ui
-                        .add_enabled(!preset, egui::Button::new("Remove"))
-                        .clicked()
-                    {
+                    if ui.button("Remove").clicked() {
                         let at = self.sel_group;
-                        self.engine.remove_group(at);
-                        self.mark_dirty();
-                        self.save_targets();
+                        self.remove_shown_group(at);
                         self.sel_group = at.saturating_sub(1);
                         changed = false;
                     }
@@ -635,54 +764,36 @@ impl MixerCraft {
                         ui.end_row();
 
                         ui.label("Volume");
-                        changed |= multi_select(ui, "vol", &faders, &mut g.volume, !preset);
-                        changed |= multi_select(
-                            ui,
-                            "vol_i",
-                            &indicators,
-                            &mut g.volume_indicators,
-                            !preset,
-                        );
+                        changed |= multi_select(ui, "vol", &faders, &mut g.volume);
+                        changed |= multi_select(ui, "vol_i", &indicators, &mut g.volume_indicators);
                         ui.end_row();
 
                         ui.label("Peak meter");
                         ui.label(RichText::new("You can't control this").weak());
-                        changed |= multi_select(
-                            ui,
-                            "meter_i",
-                            &indicators,
-                            &mut g.meter_indicators,
-                            !preset,
-                        );
+                        changed |=
+                            multi_select(ui, "meter_i", &indicators, &mut g.meter_indicators);
                         ui.end_row();
 
                         ui.label("Mute");
-                        changed |= multi_select(ui, "mute", &buttons, &mut g.mute, !preset);
-                        changed |=
-                            multi_select(ui, "mute_i", &with_auto, &mut g.mute_indicators, !preset);
+                        changed |= multi_select(ui, "mute", &buttons, &mut g.mute);
+                        changed |= multi_select(ui, "mute_i", &with_auto, &mut g.mute_indicators);
                         ui.end_row();
 
                         ui.label("Assign");
-                        changed |= multi_select(ui, "assign", &buttons, &mut g.assign, !preset);
-                        changed |= multi_select(
-                            ui,
-                            "assign_i",
-                            &with_auto,
-                            &mut g.assign_indicators,
-                            !preset,
-                        );
+                        changed |= multi_select(ui, "assign", &buttons, &mut g.assign);
+                        changed |=
+                            multi_select(ui, "assign_i", &with_auto, &mut g.assign_indicators);
                         ui.end_row();
 
                         ui.label("Run");
-                        changed |= multi_select(ui, "run", &buttons, &mut g.run, !preset);
-                        changed |=
-                            multi_select(ui, "run_i", &with_auto, &mut g.run_indicators, !preset);
+                        changed |= multi_select(ui, "run", &buttons, &mut g.run);
+                        changed |= multi_select(ui, "run_i", &with_auto, &mut g.run_indicators);
                         ui.end_row();
                     });
             });
             if changed {
                 let at = self.sel_group;
-                self.edit(|p| {
+                self.edit_shown(|p| {
                     if let Some(slot) = p.groups.get_mut(at) {
                         *slot = g;
                     }
@@ -691,9 +802,95 @@ impl MixerCraft {
         });
     }
 
+    /// The Lights tab: the lights each channel uses when its settings say "Profile default".
+    pub(super) fn lights_tab(&mut self, ui: &mut egui::Ui) {
+        let profile = self.shown().clone();
+        let pal = self.style.palette.clone();
+        let rings: Vec<(String, String)> = profile
+            .controls
+            .iter()
+            .filter(|c| matches!(c.kind, ControlKind::Indicator(_)))
+            .map(|c| (c.id.clone(), c.name.clone()))
+            .collect();
+        // A button with "automatic indicator" can light itself.
+        let mut lights = rings.clone();
+        lights.extend(
+            profile
+                .controls
+                .iter()
+                .filter(|c| matches!(&c.kind, ControlKind::Button(b) if b.auto_indicator))
+                .map(|c| (c.id.clone(), format!("{} (auto)", c.name))),
+        );
+        ui.vertical(|ui| {
+            widgets::info(
+                ui,
+                &pal,
+                "These are the “Profile default” lights in a channel’s settings.",
+            );
+            ui.add_space(8.0);
+            if profile.groups.is_empty() {
+                ui.label(RichText::new("No groups yet. Add some on the Groups tab.").weak());
+                return;
+            }
+            if lights.is_empty() {
+                ui.label(RichText::new("This profile has no lights. Add an indicator, or a button with an automatic indicator, on the Controls tab.").weak());
+                return;
+            }
+            egui::Grid::new("light_defaults")
+                .num_columns(6)
+                .striped(true)
+                .spacing([16.0, 10.0])
+                .show(ui, |ui| {
+                    for title in [
+                        "Channel",
+                        "Volume lights",
+                        "Level meter",
+                        "Mute light",
+                        "Assign light",
+                        "Run light",
+                    ] {
+                        ui.strong(title);
+                    }
+                    ui.end_row();
+                    for (at, original) in profile.groups.iter().enumerate() {
+                        let mut g = original.clone();
+                        ui.label(&g.name);
+                        let mut changed = false;
+                        ui.push_id(at, |ui| {
+                            changed |=
+                                multi_select(ui, "vol", &rings, &mut g.volume_indicators);
+                        });
+                        ui.push_id(at, |ui| {
+                            changed |=
+                                multi_select(ui, "meter", &rings, &mut g.meter_indicators);
+                        });
+                        ui.push_id(at, |ui| {
+                            changed |=
+                                multi_select(ui, "mute", &lights, &mut g.mute_indicators);
+                        });
+                        ui.push_id(at, |ui| {
+                            changed |=
+                                multi_select(ui, "assign", &lights, &mut g.assign_indicators);
+                        });
+                        ui.push_id(at, |ui| {
+                            changed |= multi_select(ui, "run", &lights, &mut g.run_indicators);
+                        });
+                        ui.end_row();
+                        if changed {
+                            self.edit_shown(|p| {
+                                if let Some(slot) = p.groups.get_mut(at) {
+                                    *slot = g;
+                                }
+                            });
+                        }
+                    }
+                });
+        });
+    }
+
     /// The Controls tab: every control and the MIDI message it uses.
-    pub(super) fn controls_tab(&mut self, ui: &mut egui::Ui, preset: bool) {
-        let profile = self.engine.profile().clone();
+    pub(super) fn controls_tab(&mut self, ui: &mut egui::Ui) {
+        let profile = self.shown().clone();
         self.sel_control = self
             .sel_control
             .min(profile.controls.len().saturating_sub(1));
@@ -702,7 +899,7 @@ impl MixerCraft {
                 ui.set_width(230.0);
                 ui.horizontal(|ui| {
                     ui.strong("Controls");
-                    ui.add_enabled_ui(!preset, |ui| {
+                    ui.scope(|ui| {
                         ui.menu_button("+", |ui| {
                             for (label, key) in [
                                 ("Fader", "fader"),
@@ -710,8 +907,10 @@ impl MixerCraft {
                                 ("Indicator", "indicator"),
                             ] {
                                 if ui.button(label).clicked() {
-                                    self.edit(|p| p.controls.push(profiles::new_control(key)));
-                                    self.sel_control = self.engine.profile().controls.len() - 1;
+                                    self.edit_shown(|p| {
+                                        p.controls.push(profiles::new_control(key))
+                                    });
+                                    self.sel_control = self.shown().controls.len() - 1;
                                     ui.close();
                                 }
                             }
@@ -747,7 +946,7 @@ impl MixerCraft {
             let mut remove = false;
             let mut learn = false;
             ui.vertical(|ui| {
-                ui.add_enabled_ui(!preset, |ui| {
+                ui.scope(|ui| {
                     ui.horizontal(|ui| {
                         ui.label("Name");
                         ui.add(egui::TextEdit::singleline(&mut c.name).desired_width(220.0));
@@ -886,16 +1085,6 @@ impl MixerCraft {
                         }
                     }
                 });
-                if preset {
-                    ui.add_space(6.0);
-                    ui.label(
-                        RichText::new(
-                            "Presets are read-only. Press Copy at the top to edit a copy.",
-                        )
-                        .small()
-                        .weak(),
-                    );
-                }
             });
 
             if learn {
@@ -907,14 +1096,37 @@ impl MixerCraft {
             }
             if remove {
                 let id = c.id.clone();
-                self.edit(|p| p.remove_control(&id));
+                self.edit_shown(|p| p.remove_control(&id));
                 self.sel_control = at.saturating_sub(1);
-            } else if c != *original && !preset {
-                self.edit(|p| {
+            } else if c != *original {
+                self.edit_shown(|p| {
                     if let Some(slot) = p.controls.get_mut(at) {
                         *slot = c;
                     }
                 });
+            }
+        });
+    }
+
+    /// Remove a channel from the shown profile, keeping later channels' assignments in place.
+    fn remove_shown_group(&mut self, at: usize) {
+        if self.view.is_none() {
+            self.engine.remove_group(at);
+            self.mark_dirty();
+            self.save_targets();
+            return;
+        }
+        let id = self.shown().id.clone();
+        self.edit_shown(|p| {
+            if at < p.groups.len() {
+                p.groups.remove(at);
+            }
+        });
+        self.store.update(|s| {
+            if let Some(t) = s.mixer.targets.get_mut(&id)
+                && at < t.len()
+            {
+                t.remove(at);
             }
         });
     }
@@ -936,7 +1148,7 @@ impl MixerCraft {
             ui.add_space(6.0);
             ui.label(format!("“{}” will be permanently deleted from the Profiles folder.", p.name));
             if p.preset {
-                ui.label(RichText::new("This is a shipped preset. You can bring it back by copying its file from a fresh install.").small().color(pal.warn));
+                ui.label(RichText::new("This is a preset. You can get it back from the profile store or a fresh install.").small().color(pal.warn));
             }
             ui.label(RichText::new("Export it first if you may want it again.").small().color(pal.muted));
             ui.add_space(10.0);

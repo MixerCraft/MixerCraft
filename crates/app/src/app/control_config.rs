@@ -253,7 +253,9 @@ impl MixerCraft {
         let mut learn = self.cfg_learn;
         let live = self.live_view(&win);
         let modal = egui::Modal::new(ui.make_persistent_id("control_config")).show(&ctx, |ui| {
-            ui.set_width(760.0);
+            // As wide as the program window allows, and the same size on every tab.
+            let screen = ui.ctx().content_rect().size();
+            ui.set_width((screen.x - 48.0).clamp(560.0, 860.0));
             if crate::widgets::dialog_header(ui, &win.title) {
                 cancel = true;
             }
@@ -261,7 +263,8 @@ impl MixerCraft {
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     for (i, t) in win.tabs.iter().enumerate() {
-                        if ui.selectable_label(win.current == i, &t.label).clicked() {
+                        let tab = egui::Button::selectable(win.current == i, &t.label);
+                        if ui.add_sized([130.0, 30.0], tab).clicked() {
                             win.current = i;
                             learn = None;
                         }
@@ -270,10 +273,14 @@ impl MixerCraft {
             }
             ui.separator();
             let current = win.current;
-            let height = (ui.ctx().content_rect().height() - 190.0).clamp(240.0, 640.0);
+            let height = (screen.y - 190.0).clamp(240.0, 640.0);
             egui::ScrollArea::vertical()
+                .id_salt(current)
+                // Always there, so the columns don't shift from one tab to the next.
+                .scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysVisible)
+                .min_scrolled_height(height)
                 .max_height(height)
-                .auto_shrink([false, true])
+                .auto_shrink([false, false])
                 .show(ui, |ui| {
                     if let Some(tab) = win.tabs.get_mut(current) {
                         match &mut tab.draft {
@@ -438,6 +445,14 @@ fn address_row(
     });
 }
 
+/// Width of the column that shows what the controller is doing.
+const LIVE_W: f32 = 240.0;
+
+/// Width of the settings column: everything beside the live column.
+fn main_column(ui: &egui::Ui) -> f32 {
+    ui.available_width() - LIVE_W - ui.spacing().item_spacing.x
+}
+
 /// The settings of one button: when it acts and when its light is on.
 fn button_tab(
     ui: &mut egui::Ui,
@@ -448,7 +463,7 @@ fn button_tab(
 ) {
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
-            ui.set_width(440.0);
+            ui.set_width(main_column(ui));
             group_box(ui, pal, "Behaviour", |ui| {
                 ui.label(RichText::new("Act on").small().color(pal.muted));
                 egui::ComboBox::from_id_salt("button_mode").icon(crate::widgets::chevron)
@@ -510,7 +525,7 @@ fn button_tab(
             });
         });
         ui.vertical(|ui| {
-            ui.set_width(260.0);
+            ui.set_width(LIVE_W);
             group_box(ui, pal, "Live", |ui| {
                 if let Some(n) = &live.name {
                     ui.label(RichText::new(n).strong());
@@ -578,7 +593,7 @@ fn curve_cards(ui: &mut egui::Ui, curve: &mut Curve, pal: &Palette) {
         (Curve::SCurve, matches!(curve, Curve::SCurve)),
         (Curve::Custom(Vec::new()), matches!(curve, Curve::Custom(_))),
     ];
-    ui.horizontal(|ui| {
+    ui.horizontal_wrapped(|ui| {
         for (c, selected) in cards {
             let (rect, resp) = ui.allocate_exact_size(egui::vec2(104.0, 88.0), Sense::click());
             let p = ui.painter();
@@ -796,7 +811,7 @@ fn fader_tab(
 ) {
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
-            ui.set_width(430.0);
+            ui.set_width(main_column(ui));
             group_box(ui, pal, "Curve", |ui| {
                 ui.label(
                     RichText::new("The curve maps the fader's travel to the volume. Move the fader to see it in Live.")
@@ -855,7 +870,7 @@ fn fader_tab(
             });
         });
         ui.vertical(|ui| {
-            ui.set_width(240.0);
+            ui.set_width(LIVE_W);
             group_box(ui, pal, "Live", |ui| {
                 if let Some(n) = &live.name {
                     ui.label(RichText::new(n).strong());
