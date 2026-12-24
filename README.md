@@ -210,6 +210,8 @@ their own from **Actions › Tests**.
 
 ## More
 
+* [Development guide](docs/DEVELOPMENT.md)
+* [Releasing and testing updates](docs/RELEASING.md)
 * [Writing plugins](docs/PLUGINS.md) and [plugin screens](docs/PLUGIN_SCREENS.md)
 * [MIDI Mixer compatibility](docs/COMPATIBILITY.md)
 * [Credits](docs/CREDITS.md)
