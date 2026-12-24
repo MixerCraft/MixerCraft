@@ -27,8 +27,8 @@ the first run (**More info › Run anyway**).
 | ![Soundboard editor](docs/screenshots/sound.png) | ![Profiles](docs/screenshots/profiles.png) |
 | **Plugins** | **Settings** |
 | ![Plugins](docs/screenshots/plugins.png) | ![Settings](docs/screenshots/settings.png) |
-| **Updates** | |
-| ![Update window](docs/screenshots/update.png) | |
+| **Updates** | **Channel settings** |
+| ![Update window](docs/screenshots/update.png) | ![Channel settings](docs/screenshots/channel.png) |
 
 ## Features
 
