@@ -263,6 +263,72 @@ pub fn pill(ui: &mut Ui, picked: bool, text: &str) -> Response {
     )
 }
 
+/// A key that lights up like the mixer's Mute and Lock buttons: solid and glowing in `lit`, otherwise
+/// a quiet uncoloured key. `outline` marks an unlit key, and `sense` says whether it can be clicked.
+pub fn lamp(
+    ui: &mut Ui,
+    pal: &Palette,
+    text: &str,
+    lit: Option<Color32>,
+    outline: Option<Color32>,
+    width: f32,
+    sense: Sense,
+) -> Response {
+    let (rect, resp) = ui.allocate_exact_size(Vec2::new(width, 30.0), sense);
+    let clickable = sense.senses_click();
+    let role = if clickable {
+        egui::Role::Button
+    } else {
+        egui::Role::Label
+    };
+    resp.widget_info(|| egui::WidgetInfo::labeled(role, true, text));
+    let hot = clickable && resp.hovered();
+    let radius = f32::from(pal.radius).max(6.0);
+    let p = ui.painter();
+    let ink = if let Some(c) = lit {
+        p.rect_filled(rect.expand(4.0), radius + 4.0, c.gamma_multiply(0.18));
+        p.rect_filled(rect.expand(2.0), radius + 2.0, c.gamma_multiply(0.22));
+        let white = if hot { 0.12 } else { 0.0 };
+        p.rect_filled(rect, radius, c.lerp_to_gamma(Color32::WHITE, white));
+        let top = egui::Rect::from_min_max(
+            rect.min + Vec2::new(radius * 0.6, 1.5),
+            egui::pos2(rect.max.x - radius * 0.6, rect.min.y + 3.0),
+        );
+        p.rect_filled(top, 1.0, Color32::WHITE.gamma_multiply(0.35));
+        // Dark ink on a light colour, light ink on a dark one.
+        let lum = 0.299 * f32::from(c.r()) + 0.587 * f32::from(c.g()) + 0.114 * f32::from(c.b());
+        if lum > 150.0 {
+            Color32::from_gray(30)
+        } else {
+            Color32::WHITE
+        }
+    } else {
+        p.rect(
+            rect,
+            radius,
+            if hot { pal.hover } else { pal.control },
+            egui::Stroke::new(
+                if outline.is_some() { 1.5 } else { 1.0 },
+                outline.unwrap_or(pal.edge),
+            ),
+            egui::StrokeKind::Inside,
+        );
+        if clickable { pal.text } else { pal.muted }
+    };
+    ui.painter().with_clip_rect(rect.shrink(4.0)).text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        text,
+        egui::FontId::proportional(14.0),
+        ink,
+    );
+    if clickable {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    }
+}
+
 /// A small X that removes the line it ends.
 pub fn close_button(ui: &mut egui::Ui, pal: &Palette, hint: &str) -> bool {
     let (rect, resp) = ui.allocate_exact_size(Vec2::splat(28.0), Sense::click());
