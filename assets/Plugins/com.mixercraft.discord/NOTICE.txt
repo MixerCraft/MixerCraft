@@ -1,0 +1,8 @@
+Discord plugin for MixerCraft
+Based on the Discord plugin for MIDI Mixer, Copyright (c) MIDI Mixer,
+https://github.com/midi-mixer/plugin-discord, licensed under the ISC licence.
+
+Version 1.0.0 for MixerCraft is a rewrite of that plugin in plain JavaScript. It keeps the original's
+behaviour and adds push-to-talk / voice-activity switching, automatic input sensitivity, per-person
+volume and mute for everyone in your voice channel, and a screen of its own inside MixerCraft.
+Your login token is stored in MixerCraft's own Settings folder (MIXERCRAFT_DATA_DIR).
