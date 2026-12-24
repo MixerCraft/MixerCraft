@@ -1,0 +1,4 @@
+/target/
+/dist/
+/crates/**/node_modules/
+/assets/Node/node.exe
