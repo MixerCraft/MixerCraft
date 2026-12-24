@@ -1,0 +1,1438 @@
+{
+  "name": "iCON QCON Pro G2",
+  "input": "iCON QCON Pro G2",
+  "output": "iCON QCON Pro G2",
+  "preset": true,
+  "controls": {
+    "01ERPTQT6798X1JQZTRQDJS2T7": {
+      "name": "Fader 1",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 0
+    },
+    "01ERPTR4PCW550JS2JXS5PAX93": {
+      "name": "Fader 2",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 1
+    },
+    "01ERPTRBDPZJNG8ZFC13168B1A": {
+      "name": "Fader 3",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 2
+    },
+    "01ERPTRHGFAT37XFR2EZS8BJS0": {
+      "name": "Fader 4",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 3
+    },
+    "01ERPTRTPC4VQPD9V6GPR7YQ90": {
+      "name": "Fader 5",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 4
+    },
+    "01ERPTS08ZTRHBEKPYZS5ND030": {
+      "name": "Fader 6",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 5
+    },
+    "01ERPTS7FG968W3V6XY6V670AF": {
+      "name": "Fader 7",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 6
+    },
+    "01ERPTSDTN4K27EXTS3WE2KZCV": {
+      "name": "Fader 8",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 7
+    },
+    "01ERPTSJFQSMMH76B772SE2TC0": {
+      "name": "Fader M",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 8
+    },
+    "01ERPTT1FQRFFWYTGA0PPQ35WA": {
+      "name": "Motor 1",
+      "type": "output",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 0,
+      "minValue": 0,
+      "maxValue": 16256
+    },
+    "01ERPTWR3QYXYCSV1JVFFT3TEN": {
+      "name": "Motor 2",
+      "type": "output",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 1
+    },
+    "01ERPTXG4V2P9H3HRCNDNXVMS8": {
+      "name": "Motor 3",
+      "type": "output",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 2
+    },
+    "01ERPTY4X7QZ2MZ7FAENYB7PXS": {
+      "name": "Motor 4",
+      "type": "output",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 3
+    },
+    "01ERPTYE2PZBJED67YYAM4050H": {
+      "name": "Motor 5",
+      "type": "output",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 4
+    },
+    "01ERPTYQ0EW38M0CB8BCMXYFYW": {
+      "name": "Motor 6",
+      "type": "output",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 5
+    },
+    "01ERPTYYQ0BBKC6KR5C3VSEDQQ": {
+      "name": "Motor 7",
+      "type": "output",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 6
+    },
+    "01ERPTZ5J3J2EEAX0RGDWFHVRC": {
+      "name": "Motor 8",
+      "type": "output",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 7
+    },
+    "01ERPTZCEJ2GCTTCHMB8601YWA": {
+      "name": "Motor M",
+      "type": "output",
+      "isTrusted": true,
+      "command": "pitch",
+      "channel": 8
+    },
+    "01ERPV10EZKKK6D4TQ0SVMXKRX": {
+      "name": "Sel 1",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 24,
+      "automaticIndicator": true
+    },
+    "01ERPV1TH9BKKV0BTBCK4CTBZ1": {
+      "name": "Sel 2",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 25,
+      "automaticIndicator": true
+    },
+    "01ERPV228XC5NNWQCA7CR5DA82": {
+      "name": "Sel 3",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 26,
+      "automaticIndicator": true
+    },
+    "01ERPV296TEK784V0SA9H86C9J": {
+      "name": "Sel 4",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 27,
+      "automaticIndicator": true
+    },
+    "01ERPV2PC1RPTK3NM3KZ772KHA": {
+      "name": "Sel 5",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 28,
+      "automaticIndicator": true
+    },
+    "01ERPV2XWYW42ZVDNVX2J1PY8H": {
+      "name": "Sel 6",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 29,
+      "automaticIndicator": true
+    },
+    "01ERPV35NPJ7JPYD0A46H3Y6WR": {
+      "name": "Sel 7",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 30,
+      "automaticIndicator": true
+    },
+    "01ERPV3EVM85H7T0FK7CB7179B": {
+      "name": "Sel 8",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 31,
+      "automaticIndicator": true
+    },
+    "01ERPV3R83VQHFWF9MW71ZP1P0": {
+      "name": "Mute 1",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 16,
+      "automaticIndicator": true
+    },
+    "01ERPV3YQZE16J4F3T6B37T4TC": {
+      "name": "Mute 2",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 17,
+      "automaticIndicator": true
+    },
+    "01ERPV44GH30MXJ1WJ241KPJHW": {
+      "name": "Mute 3",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 18,
+      "automaticIndicator": true
+    },
+    "01ERPV4BRASTFQG1AHGR589NNM": {
+      "name": "Mute 4",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 19,
+      "automaticIndicator": true
+    },
+    "01ERPV4JNN7QWPXKRD4PTGGQ5K": {
+      "name": "Mute 5",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 20,
+      "automaticIndicator": true
+    },
+    "01ERPV4S5QQDQW8TGKJC668KDX": {
+      "name": "Mute 6",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 21,
+      "automaticIndicator": true
+    },
+    "01ERPV50E6V5GJ6FWJS6T1AGTM": {
+      "name": "Mute 7",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 22,
+      "automaticIndicator": true
+    },
+    "01ERPV587PY0ZSRGVDMPH4F3YR": {
+      "name": "Mute 8",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 23,
+      "automaticIndicator": true
+    },
+    "01ERPV7BJCWYDQQSNTBJW38XCC": {
+      "name": "Solo 1",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 8,
+      "automaticIndicator": true
+    },
+    "01ERPV7PGDCFPHC3BN4FRMPQ4H": {
+      "name": "Solo 2",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 9,
+      "automaticIndicator": true
+    },
+    "01ERPV7ZCMM2EEJYYS24B61YQC": {
+      "name": "Solo 3",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 10,
+      "automaticIndicator": true
+    },
+    "01ERPV86JMX85KYGRY9DRD68Z1": {
+      "name": "Solo 4",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 11,
+      "automaticIndicator": true
+    },
+    "01ERPV8DQCVHCY6JK2JCQ92B6V": {
+      "name": "Solo 5",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 12,
+      "automaticIndicator": true
+    },
+    "01ERPV8SW5795Y6Q5ZTVY8HPGJ": {
+      "name": "Solo 6",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 13,
+      "automaticIndicator": true
+    },
+    "01ERPV93YANYV5HQGYV63VXRBQ": {
+      "name": "Solo 7",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 14,
+      "automaticIndicator": true
+    },
+    "01ERPV9B8J6F3YHNMB22FWSA2W": {
+      "name": "Solo 8",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 15,
+      "automaticIndicator": true
+    },
+    "01ERPV9WY2HANGY2TH9BGKXV8H": {
+      "name": "Rec 1",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 0,
+      "automaticIndicator": true
+    },
+    "01ERPVA0AWR6TJAV5KJB5PTE4A": {
+      "name": "Rec 2",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 1
+    },
+    "01ERPVA25V9PXGH2FSWTWSWT5Q": {
+      "name": "Rec 3",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 2
+    },
+    "01ERPVA5HRG0449561E3Q0WCRM": {
+      "name": "Rec 4",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 3
+    },
+    "01ERPVA7QQ0ECE25KVWK1RYCPP": {
+      "name": "Rec 5",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 4
+    },
+    "01ERPVAA1SQQY4V25ZVQ0QFEDS": {
+      "name": "Rec 6",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 5
+    },
+    "01ERPVACDYYES69CGR7Q6B7VKH": {
+      "name": "Rec 7",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 6
+    },
+    "01ERPVAGP32HCTBNH3CC80NS6P": {
+      "name": "Rec 8",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 7
+    },
+    "01ERPVB458ASD72SMCMTKF0D8J": {
+      "name": "Play",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 94,
+      "automaticIndicator": true
+    },
+    "01ERPVBCYEFE73EHXB1WZ98BE0": {
+      "name": "Stop",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 93,
+      "automaticIndicator": true
+    },
+    "01ERPVBMT8HTQ2C4MTN308ZWHD": {
+      "name": "Fast Forward",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 92,
+      "automaticIndicator": true
+    },
+    "01ERPVC2NGM7NV0VMWE22WSYT9": {
+      "name": "Rewind",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 91,
+      "automaticIndicator": true
+    },
+    "01ERPVD2NHNZFFJX0GTXDPQ8VX": {
+      "name": "Signal 1",
+      "type": "output",
+      "isTrusted": true,
+      "channel": 0,
+      "command": "channel aftertouch",
+      "minValue": 0,
+      "maxValue": 12
+    },
+    "01ERPVE1Q7NA7D7H88A088C6GH": {
+      "name": "Signal 2",
+      "type": "output",
+      "isTrusted": true,
+      "channel": 0,
+      "minValue": 16,
+      "maxValue": 28,
+      "command": "channel aftertouch"
+    },
+    "01ERPVF7P9RBMHZPXNXCPDW83D": {
+      "name": "Signal 3",
+      "type": "output",
+      "isTrusted": true,
+      "channel": 0,
+      "minValue": 32,
+      "maxValue": 44,
+      "command": "channel aftertouch"
+    },
+    "01ERPVFZFN18SWBVJPC17TYM77": {
+      "name": "Signal 4",
+      "type": "output",
+      "isTrusted": true,
+      "channel": 0,
+      "command": "channel aftertouch",
+      "minValue": 48,
+      "maxValue": 60
+    },
+    "01ERPVGWKKHXV7JJ1DWF281H3B": {
+      "name": "Signal 5",
+      "type": "output",
+      "isTrusted": true,
+      "channel": 0,
+      "command": "channel aftertouch",
+      "minValue": 64,
+      "maxValue": 76
+    },
+    "01ERPVHKRRCGF8C00T5BPWVCGB": {
+      "name": "Signal 6",
+      "type": "output",
+      "isTrusted": true,
+      "command": "channel aftertouch",
+      "channel": 0,
+      "minValue": 80,
+      "maxValue": 92
+    },
+    "01ERPVJV1ECS0RMC9E1D11DT3R": {
+      "name": "Signal 7",
+      "type": "output",
+      "isTrusted": true,
+      "command": "channel aftertouch",
+      "channel": 0,
+      "minValue": 96,
+      "maxValue": 108
+    },
+    "01ERPVKC1N9S1VZ3Q1PTFAVB5B": {
+      "name": "Signal 8",
+      "type": "output",
+      "isTrusted": true,
+      "command": "channel aftertouch",
+      "channel": 0,
+      "minValue": 112,
+      "maxValue": 124
+    },
+    "01ERPW9KAJ0J0X2GF4X0W6CSJE": {
+      "name": "Rotary 1",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "cc",
+      "channel": 0,
+      "control": 16,
+      "delta": {
+        "down": 65,
+        "up": 1
+      }
+    },
+    "01ERPWAJ0B3S0AW8PFJMJFDVKS": {
+      "name": "Rotary 2",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "cc",
+      "channel": 0,
+      "control": 17,
+      "delta": {
+        "down": 65,
+        "up": 1
+      }
+    },
+    "01ERPWB526NAD713XAJ4G6BK73": {
+      "name": "Rotary 3",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "cc",
+      "channel": 0,
+      "control": 18,
+      "delta": {
+        "down": 65,
+        "up": 1
+      }
+    },
+    "01ERPWBN7Y1224H405248VFD75": {
+      "name": "Rotary 4",
+      "type": "input-fader",
+      "isTrusted": true,
+      "delta": {
+        "down": 65,
+        "up": 1
+      },
+      "command": "cc",
+      "channel": 0,
+      "control": 19
+    },
+    "01ERPWC97F58KV66YC1Q93HCHC": {
+      "name": "Rotary 5",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "cc",
+      "channel": 0,
+      "control": 20,
+      "delta": {
+        "down": 65,
+        "up": 1
+      }
+    },
+    "01ERPWCJGCRVC6W73ZA19THA8V": {
+      "name": "Rotary 6",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "cc",
+      "channel": 0,
+      "control": 21,
+      "delta": {
+        "down": 65,
+        "up": 1
+      }
+    },
+    "01ERPWCTP8EPPDQBAJCK6JV98J": {
+      "name": "Rotary 7",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "cc",
+      "channel": 0,
+      "control": 22,
+      "delta": {
+        "down": 65,
+        "up": 1
+      }
+    },
+    "01ERPWD801VEXN1PHSEYWR7MZ3": {
+      "name": "Rotary 8",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "cc",
+      "channel": 0,
+      "control": 23,
+      "delta": {
+        "down": 65,
+        "up": 1
+      }
+    },
+    "01ERPWDMFXV6E683NRPHMHR5YM": {
+      "name": "Rotary Push 1",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 32
+    },
+    "01ERPWDYK9W2G8PG4ZNDJQ6QG1": {
+      "name": "Rotary Push 2",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 33
+    },
+    "01ERPWE5WG8RHXZ3M5WY9GRKBD": {
+      "name": "Rotary Push 3",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 34
+    },
+    "01ERPWEDNFMAY0CJ8GW2CMW7PE": {
+      "name": "Rotary Push 4",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 35
+    },
+    "01ERPWEPQPV38VD6FRY9ABG65V": {
+      "name": "Rotary Push 5",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 36
+    },
+    "01ERPWEYWR8WJQBYPE8E1X87MM": {
+      "name": "Rotary Push 6",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 37
+    },
+    "01ERPWFK8FVK73SBRWSQNQ9X1N": {
+      "name": "Rotary Push 7",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 38
+    },
+    "01ERPWFVCWBGFQ4VVD2TC92NRG": {
+      "name": "Rotary Push 8",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 39
+    },
+    "01ERQDW65HBYA5QJA64974WFDK": {
+      "name": "Solo M",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 49,
+      "automaticIndicator": true
+    },
+    "01ESPEG6E2JT1P577Y24QAWWB7": {
+      "name": "Jog Down",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "cc",
+      "channel": 0,
+      "control": 60,
+      "pushValue": 65,
+      "velocitySensitive": true
+    },
+    "01ESPEH90N2AXAGSS5PC7HFZRF": {
+      "name": "Jog Up",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "cc",
+      "channel": 0,
+      "control": 60,
+      "pushValue": 1
+    },
+    "01EVP3NZ09D8TC78Q6ETZC2Y3M": {
+      "name": "Up Arrow",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 96,
+      "automaticIndicator": true
+    },
+    "01EVP3PNVRG91CCQ283D2EQC1N": {
+      "name": "Down",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 97,
+      "automaticIndicator": true
+    },
+    "01EVP3PZQQ4SASCR4X6XZ99FSE": {
+      "name": "Left",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 98,
+      "automaticIndicator": true
+    },
+    "01EVP3QAFGKEEGASCMRMYXC0YT": {
+      "name": "Right",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 99,
+      "automaticIndicator": true
+    },
+    "01EVP3QNDXXT64GKKGMX90XPX2": {
+      "name": "Zoom",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 100,
+      "automaticIndicator": true
+    },
+    "01EVP3R9JN6ZHT0W7PD90N77JJ": {
+      "name": "Scrub",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 101,
+      "automaticIndicator": true
+    },
+    "01EVP3RRTTCRVB25KN43K8XQEV": {
+      "name": "Record",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 95,
+      "automaticIndicator": true
+    },
+    "01EVP3T0VARSHS1E8DJJQ3VHWV": {
+      "name": "VST",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 80,
+      "automaticIndicator": true
+    },
+    "01EVP3ZH2VV20GWFZT58NPW3H4": {
+      "name": "Master Button",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 81,
+      "automaticIndicator": true
+    },
+    "01EVP4080JNC1WERS82FGWKNSG": {
+      "name": "Shift",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 83,
+      "automaticIndicator": true
+    },
+    "01EVP40Q34Y4XHGANXGAE3CRSQ": {
+      "name": "Left Prev",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 84,
+      "automaticIndicator": true
+    },
+    "01EVP419A34KSTRW13EDEVQHH7": {
+      "name": "Right Add",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 85
+    },
+    "01EVP41Q81A44YAPAHYC9DDTDT": {
+      "name": "Solo Mute All",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 82
+    },
+    "01EVP47281B4KJ5D1XCN25PKRB": {
+      "name": "Page Up",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 40
+    },
+    "01EVP47B0WDS3WT4QCEASNCSFV": {
+      "name": "Page Down",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 41
+    },
+    "01EVP47JH4ST3479B2TNW93WMW": {
+      "name": "Pan",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 42
+    },
+    "01EVP4827G7V1ZFMSYF7KNEJY3": {
+      "name": "Inserts",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 43,
+      "automaticIndicator": true
+    },
+    "01EVP48EFDBF1KSVSAJMPJD8Z8": {
+      "name": "EQ",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 44
+    },
+    "01EVP48PB74FHT2V0AE3P5Z81T": {
+      "name": "FX Send",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 45
+    },
+    "01EVP49BT2H4DDTHWHX9PNY2VF": {
+      "name": "Read",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 74
+    },
+    "01EVP49NV5XPBDCC8RPRMGYPED": {
+      "name": "Write",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 75
+    },
+    "01EVP49X0SYGVWCB0P7AENTFPJ": {
+      "name": "Sends",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 76
+    },
+    "01EVP4A4R02B2HVANARB6NTQKD": {
+      "name": "Project",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 77
+    },
+    "01EVP4ACZRZ8JK91RH20809774": {
+      "name": "Mixer",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 78
+    },
+    "01EVP4AMJA78FDG9JHEASXWBS9": {
+      "name": "Motors",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 79,
+      "automaticIndicator": true
+    },
+    "01EVP4AZQ5G59NY5RH2G0Q9JCE": {
+      "name": "F1",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 54
+    },
+    "01EVP4BSHVYDNAWQY8KEMFYQ6H": {
+      "name": "F2",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 55
+    },
+    "01EVP4C3J1YJKY7GGS5R8SP0EJ": {
+      "name": "F3",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 56
+    },
+    "01EVP4CADYY1CR1VR0ZBHT946V": {
+      "name": "F4",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 57,
+      "automaticIndicator": true
+    },
+    "01EVP4CNCK23YVY8YSHA8B713G": {
+      "name": "F5",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 58
+    },
+    "01EVP4D3FGN2D6Z6G7RDW2TQBF": {
+      "name": "F6",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 59
+    },
+    "01EVP4DA9HSYPK34539WAT2BMW": {
+      "name": "F7",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 60
+    },
+    "01EVP4DJQ4WN6YAC38J8AA50WA": {
+      "name": "F8",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 61
+    },
+    "01EVP4DZ7Q1E407PN88JHV8AQS": {
+      "name": "Name / Value",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 52
+    },
+    "01EVP4E9BQR0VK0QRKD57XGYMX": {
+      "name": "SMPTE / Beats",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 53
+    },
+    "01EVP4F3C2ARYHRDRDGTDRVJGC": {
+      "name": "Undo",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 70
+    },
+    "01EVP4FA7NEE1AQWGPQJWPXBVV": {
+      "name": "Redo",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 71
+    },
+    "01EVP4FH2NW448H831DWE66N6V": {
+      "name": "Daw Mode / Save",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 72
+    },
+    "01EVP4G2VKYXFQTPT01RAAZ8C7": {
+      "name": "Flip",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 50,
+      "automaticIndicator": true
+    },
+    "01EVP4GPZCEQYFB2QQEB3KWJR1": {
+      "name": "Channel Prev",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 48
+    },
+    "01EVP4GZJKJ9F91CEP7JC3SYW8": {
+      "name": "Channel Next",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 49
+    },
+    "01EVP4HAX4V3P9QBH097HCEQTG": {
+      "name": "Bank Prev",
+      "type": "input-button",
+      "isTrusted": true,
+      "automaticIndicator": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 46
+    },
+    "01EVP4HM1CXT2W3Y7J8Y86YQYA": {
+      "name": "Bank Next",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 47,
+      "automaticIndicator": true
+    },
+    "01EVP6AFKFHGWAKZ0CYKJH70BA": {
+      "name": "Fader Touch 1",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 104
+    },
+    "01EVP6AWMFR3XP8G2T2YMG37J7": {
+      "name": "Fader Touch 2",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 105
+    },
+    "01EVP6B3SHX34G9E1PDP66MSAF": {
+      "name": "Fader Touch 3",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 106
+    },
+    "01EVP6BCVN2MMBZ378H1NQQ4XR": {
+      "name": "Fader Touch 4",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 107
+    },
+    "01EVP6BK7ARNQBJFSDWP30H6YC": {
+      "name": "Fader Touch 5",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 108
+    },
+    "01EVP6BSQPNXDVWKXTAY84BJZK": {
+      "name": "Fader Touch 6",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 109
+    },
+    "01EVP6CDHS09MFDBRPVJ7VDESE": {
+      "name": "Fader Touch 7",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 110
+    },
+    "01EVP6CRSA2WE6F1C7G7XYP2TY": {
+      "name": "Fader Touch 8",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 111
+    },
+    "01EVP6D1S7VA13HVHBZBBG295B": {
+      "name": "Fader Touch M",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 112
+    }
+  },
+  "groups": {
+    "01ERCG7MMY4RNVYM678GYCDTS4": {
+      "name": "Fader1",
+      "faders": [
+        "01ERPTQT6798X1JQZTRQDJS2T7"
+      ],
+      "indicators": [
+        "01ERPTT1FQRFFWYTGA0PPQ35WA"
+      ],
+      "meters": [
+        "01ERPVD2NHNZFFJX0GTXDPQ8VX"
+      ],
+      "mute": [
+        "01ERPV3R83VQHFWF9MW71ZP1P0"
+      ],
+      "assign": [
+        "01ERPV10EZKKK6D4TQ0SVMXKRX"
+      ],
+      "run": [
+        "01ERPV7BJCWYDQQSNTBJW38XCC"
+      ],
+      "assignIndicators": [
+        "01ERPV10EZKKK6D4TQ0SVMXKRX"
+      ],
+      "muteIndicators": [
+        "01ERPV3R83VQHFWF9MW71ZP1P0"
+      ],
+      "runIndicators": [
+        "01ERPV7BJCWYDQQSNTBJW38XCC"
+      ]
+    },
+    "01ERPVMTPKZ4C644WG8J3WFGMG": {
+      "name": "Fader2",
+      "faders": [
+        "01ERPTR4PCW550JS2JXS5PAX93"
+      ],
+      "indicators": [
+        "01ERPTWR3QYXYCSV1JVFFT3TEN"
+      ],
+      "assign": [
+        "01ERPV1TH9BKKV0BTBCK4CTBZ1"
+      ],
+      "mute": [
+        "01ERPV3YQZE16J4F3T6B37T4TC"
+      ],
+      "run": [
+        "01ERPV7PGDCFPHC3BN4FRMPQ4H"
+      ],
+      "assignIndicators": [
+        "01ERPV1TH9BKKV0BTBCK4CTBZ1"
+      ],
+      "muteIndicators": [
+        "01ERPV3YQZE16J4F3T6B37T4TC"
+      ],
+      "runIndicators": [
+        "01ERPV7PGDCFPHC3BN4FRMPQ4H"
+      ],
+      "meters": [
+        "01ERPVE1Q7NA7D7H88A088C6GH"
+      ]
+    },
+    "01ERPVMY6ZGM750VN329STND7X": {
+      "name": "Fader3",
+      "faders": [
+        "01ERPTRBDPZJNG8ZFC13168B1A"
+      ],
+      "indicators": [
+        "01ERPTXG4V2P9H3HRCNDNXVMS8"
+      ],
+      "assign": [
+        "01ERPV228XC5NNWQCA7CR5DA82"
+      ],
+      "mute": [
+        "01ERPV44GH30MXJ1WJ241KPJHW"
+      ],
+      "run": [
+        "01ERPV7ZCMM2EEJYYS24B61YQC"
+      ],
+      "assignIndicators": [
+        "01ERPV228XC5NNWQCA7CR5DA82"
+      ],
+      "muteIndicators": [
+        "01ERPV44GH30MXJ1WJ241KPJHW"
+      ],
+      "runIndicators": [
+        "01ERPV7ZCMM2EEJYYS24B61YQC"
+      ],
+      "meters": [
+        "01ERPVF7P9RBMHZPXNXCPDW83D"
+      ]
+    },
+    "01ERPVN0D3VWJ10GB1GWSE4WW8": {
+      "name": "Fader4",
+      "faders": [
+        "01ERPTRHGFAT37XFR2EZS8BJS0"
+      ],
+      "indicators": [
+        "01ERPTY4X7QZ2MZ7FAENYB7PXS"
+      ],
+      "assign": [
+        "01ERPV296TEK784V0SA9H86C9J"
+      ],
+      "mute": [
+        "01ERPV4BRASTFQG1AHGR589NNM"
+      ],
+      "run": [
+        "01ERPV86JMX85KYGRY9DRD68Z1"
+      ],
+      "assignIndicators": [
+        "01ERPV296TEK784V0SA9H86C9J"
+      ],
+      "muteIndicators": [
+        "01ERPV4BRASTFQG1AHGR589NNM"
+      ],
+      "runIndicators": [
+        "01ERPV86JMX85KYGRY9DRD68Z1"
+      ],
+      "meters": [
+        "01ERPVFZFN18SWBVJPC17TYM77"
+      ]
+    },
+    "01ERPVN39XAFRATXM5E0BRAMKY": {
+      "name": "Fader5",
+      "faders": [
+        "01ERPTRTPC4VQPD9V6GPR7YQ90"
+      ],
+      "indicators": [
+        "01ERPTYE2PZBJED67YYAM4050H"
+      ],
+      "assign": [
+        "01ERPV2PC1RPTK3NM3KZ772KHA"
+      ],
+      "mute": [
+        "01ERPV4JNN7QWPXKRD4PTGGQ5K"
+      ],
+      "run": [
+        "01ERPV8DQCVHCY6JK2JCQ92B6V"
+      ],
+      "assignIndicators": [
+        "01ERPV2PC1RPTK3NM3KZ772KHA"
+      ],
+      "muteIndicators": [
+        "01ERPV4JNN7QWPXKRD4PTGGQ5K"
+      ],
+      "runIndicators": [
+        "01ERPV8DQCVHCY6JK2JCQ92B6V"
+      ],
+      "meters": [
+        "01ERPVGWKKHXV7JJ1DWF281H3B"
+      ]
+    },
+    "01ERPVN79C9PC35F21050PCH95": {
+      "name": "Fader6",
+      "faders": [
+        "01ERPTS08ZTRHBEKPYZS5ND030"
+      ],
+      "indicators": [
+        "01ERPTYQ0EW38M0CB8BCMXYFYW"
+      ],
+      "assign": [
+        "01ERPV2XWYW42ZVDNVX2J1PY8H"
+      ],
+      "mute": [
+        "01ERPV4S5QQDQW8TGKJC668KDX"
+      ],
+      "run": [
+        "01ERPV8SW5795Y6Q5ZTVY8HPGJ"
+      ],
+      "assignIndicators": [
+        "01ERPV2XWYW42ZVDNVX2J1PY8H"
+      ],
+      "muteIndicators": [
+        "01ERPV4S5QQDQW8TGKJC668KDX"
+      ],
+      "runIndicators": [
+        "01ERPV8SW5795Y6Q5ZTVY8HPGJ"
+      ],
+      "meters": [
+        "01ERPVHKRRCGF8C00T5BPWVCGB"
+      ]
+    },
+    "01ERPVNC4VB14KV75W7D946QXC": {
+      "name": "Fader7",
+      "faders": [
+        "01ERPTS7FG968W3V6XY6V670AF"
+      ],
+      "indicators": [
+        "01ERPTYYQ0BBKC6KR5C3VSEDQQ"
+      ],
+      "assign": [
+        "01ERPV35NPJ7JPYD0A46H3Y6WR"
+      ],
+      "mute": [
+        "01ERPV50E6V5GJ6FWJS6T1AGTM"
+      ],
+      "run": [
+        "01ERPV93YANYV5HQGYV63VXRBQ"
+      ],
+      "assignIndicators": [
+        "01ERPV35NPJ7JPYD0A46H3Y6WR"
+      ],
+      "muteIndicators": [
+        "01ERPV50E6V5GJ6FWJS6T1AGTM"
+      ],
+      "runIndicators": [
+        "01ERPV93YANYV5HQGYV63VXRBQ"
+      ],
+      "meters": [
+        "01ERPVJV1ECS0RMC9E1D11DT3R"
+      ]
+    },
+    "01ERPVNFBX55MTVN74WZV6629S": {
+      "name": "Fader8",
+      "faders": [
+        "01ERPTSDTN4K27EXTS3WE2KZCV"
+      ],
+      "indicators": [
+        "01ERPTZ5J3J2EEAX0RGDWFHVRC"
+      ],
+      "assign": [
+        "01ERPV3EVM85H7T0FK7CB7179B"
+      ],
+      "mute": [
+        "01ERPV587PY0ZSRGVDMPH4F3YR"
+      ],
+      "run": [
+        "01ERPV9B8J6F3YHNMB22FWSA2W"
+      ],
+      "assignIndicators": [
+        "01ERPV3EVM85H7T0FK7CB7179B"
+      ],
+      "muteIndicators": [
+        "01ERPV587PY0ZSRGVDMPH4F3YR"
+      ],
+      "runIndicators": [
+        "01ERPV9B8J6F3YHNMB22FWSA2W"
+      ],
+      "meters": [
+        "01ERPVKC1N9S1VZ3Q1PTFAVB5B"
+      ]
+    },
+    "01ERPVNJKM9CCH3TKD49Y87GA9": {
+      "name": "Master",
+      "faders": [
+        "01ERPTSJFQSMMH76B772SE2TC0"
+      ],
+      "indicators": [
+        "01ERPTZCEJ2GCTTCHMB8601YWA"
+      ],
+      "assign": [],
+      "assignIndicators": [],
+      "run": [
+        "01ERQDW65HBYA5QJA64974WFDK"
+      ],
+      "runIndicators": [
+        "01ERQDW65HBYA5QJA64974WFDK"
+      ]
+    }
+  }
+}

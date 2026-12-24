@@ -1,0 +1,467 @@
+{
+  "name": "Teenage Engineering OP-1",
+  "input": "OP-1 Midi Device",
+  "output": "OP-1 Midi Device",
+  "preset": true,
+  "controls": {
+    "01EEQ9RN90KRMJCEZ0YCPFY72P": {
+      "control": 1,
+      "delta": {
+        "down": 127,
+        "up": 1
+      },
+      "name": "Blue Knob",
+      "type": "input-fader"
+    },
+    "01EEQ9RN91Z4CMKGKMWWKJ7QM6": {
+      "control": 50,
+      "command": "cc",
+      "name": "Loop In",
+      "type": "input-button",
+      "channel": 0
+    },
+    "01EEQ9RN91M5H2HCK1JV9JX70C": {
+      "control": 64,
+      "command": "cc",
+      "name": "Loop Out",
+      "type": "input-button"
+    },
+    "01EEQ9RN91M6NZAJ4YY3X152FY": {
+      "control": 2,
+      "delta": {
+        "down": 127,
+        "up": 1
+      },
+      "name": "Green",
+      "type": "input-fader"
+    },
+    "01EEQ9RN91KSR6DYKEW0TQ2ANE": {
+      "control": 52,
+      "command": "cc",
+      "name": "Loop On/Off",
+      "type": "input-button",
+      "channel": 0
+    },
+    "01EEQ9RN91VTR0QR6AMVY825NV": {
+      "control": 21,
+      "command": "cc",
+      "name": "Break",
+      "type": "input-button",
+      "channel": 0
+    },
+    "01EEQ9RN91BE8PVPB1KDTCFSGS": {
+      "control": 3,
+      "delta": {
+        "down": 127,
+        "up": 1
+      },
+      "name": "White",
+      "type": "input-fader"
+    },
+    "01EEQ9RN912FGAXBS6FFBJ6MNE": {
+      "control": 22,
+      "command": "cc",
+      "name": "Reverse",
+      "type": "input-button",
+      "channel": 0
+    },
+    "01EEQ9RN91D150SYYP00FCXHV4": {
+      "control": 23,
+      "command": "cc",
+      "name": "Chop",
+      "type": "input-button",
+      "channel": 0
+    },
+    "01EEQ9RN91R0FA9X6TKZJCCSYP": {
+      "control": 4,
+      "delta": {
+        "down": 127,
+        "up": 1
+      },
+      "name": "Red",
+      "type": "input-fader"
+    },
+    "01EEQ9RN91NKZTQRG5G4SZ58GH": {
+      "control": 24,
+      "command": "cc",
+      "name": "Memo 1",
+      "type": "input-button",
+      "channel": 0
+    },
+    "01EEQ9RN91VFW3FP2WSR19590J": {
+      "control": 25,
+      "command": "cc",
+      "name": "Memo 2",
+      "type": "input-button",
+      "channel": 0
+    },
+    "01EEQ9RN9145ZB02A4WAK6DVKK": {
+      "control": 7,
+      "command": "cc",
+      "name": "Synthesizer",
+      "type": "input-button"
+    },
+    "01EEQ9RN92D5RRB04M423SKGNH": {
+      "control": 8,
+      "command": "cc",
+      "name": "Drum",
+      "type": "input-button"
+    },
+    "01EEQ9RN928242SQ58RJT1FZMT": {
+      "control": 9,
+      "command": "cc",
+      "name": "Tape",
+      "type": "input-button"
+    },
+    "01EEQ9RN92GXYNHXV0FEM7YJ6Q": {
+      "control": 10,
+      "command": "cc",
+      "name": "Mixer",
+      "type": "input-button"
+    },
+    "01EEQ9RN92XBMQ655VZ61CR4YV": {
+      "control": 11,
+      "command": "cc",
+      "name": "Track 1",
+      "type": "input-button"
+    },
+    "01EEQ9RN92Y26T9R369XZ2CBJ1": {
+      "control": 12,
+      "command": "cc",
+      "name": "Track 2",
+      "type": "input-button"
+    },
+    "01EEQ9RN9230PFGN7J5W5NTSZH": {
+      "control": 13,
+      "command": "cc",
+      "name": "Track 3",
+      "type": "input-button"
+    },
+    "01EEQ9RN92EXTVX8JEC4VR3M9X": {
+      "control": 14,
+      "command": "cc",
+      "name": "Track 4",
+      "type": "input-button"
+    },
+    "01EEQ9RN93DHZSAS7YTDCKZA75": {
+      "control": 15,
+      "command": "cc",
+      "name": "Lift / Erase",
+      "type": "input-button"
+    },
+    "01EEQ9RN93J54SKAM186QHFH5E": {
+      "control": 16,
+      "command": "cc",
+      "name": "Drop",
+      "type": "input-button"
+    },
+    "01EEQ9RN93XVVF97NRD55F4YVS": {
+      "control": 17,
+      "command": "cc",
+      "name": "Split",
+      "type": "input-button"
+    },
+    "01EEQ9RN93PJCHBACDXKDH3RW5": {
+      "control": 38,
+      "command": "cc",
+      "name": "Record",
+      "type": "input-button"
+    },
+    "01EEQ9RN93VN62YP7H1A2C65R9": {
+      "control": 39,
+      "command": "cc",
+      "name": "Play",
+      "type": "input-button"
+    },
+    "01EEQ9RN93CZNJV8NH7R0E171S": {
+      "control": 40,
+      "command": "cc",
+      "name": "Stop",
+      "type": "input-button"
+    },
+    "01EEQ9RN94R3SK0KA18R9DPMT1": {
+      "control": 48,
+      "command": "cc",
+      "name": "Sample",
+      "type": "input-button"
+    },
+    "01EEQ9RN94TXM2GZSGMAFFRD3J": {
+      "control": 5,
+      "command": "cc",
+      "name": "Help",
+      "type": "input-button",
+      "channel": 0
+    },
+    "01EEQ9RN94BZYQNEHA4H3QTP6M": {
+      "control": 6,
+      "command": "cc",
+      "name": "Tempo",
+      "type": "input-button",
+      "channel": 0
+    },
+    "01EEQ9RN94WEFVZJ36QPD8CH47": {
+      "control": 26,
+      "command": "cc",
+      "name": "Sequencer",
+      "type": "input-button"
+    },
+    "01EJ4EGJ8DRJFBTQSWTWB2YQGE": {
+      "name": "Blue Knob Press",
+      "type": "input-button",
+      "command": "cc",
+      "channel": 0,
+      "control": 64
+    },
+    "01EJ4EGVTPC32PFB2TWFPSSGJ5": {
+      "name": "Green Knob Press",
+      "type": "input-button",
+      "command": "cc",
+      "channel": 0,
+      "control": 65
+    },
+    "01EJ4EH603JGM04N7Q555YVPMZ": {
+      "name": "White Knob Press",
+      "type": "input-button",
+      "command": "cc",
+      "channel": 0,
+      "control": 66
+    },
+    "01EJ4EHETRRP98B9PJCG6JPJBT": {
+      "name": "Red Knob Press",
+      "type": "input-button",
+      "command": "cc",
+      "channel": 0,
+      "control": 67
+    },
+    "01EJ4EJV1YJVEE6J4BJ087Q389": {
+      "name": "F3",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 53
+    },
+    "01EJ4ENAETCXHYMHTFP4KYW8BC": {
+      "name": "F#3",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 54
+    },
+    "01EJ4ENNHNQJ9W549G8KVW89P4": {
+      "name": "G3",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 55
+    },
+    "01EJ4ENTQFYMC1KZ2JGER4BF3P": {
+      "name": "G#3",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 56
+    },
+    "01EJ4EP0ZG5HB8RW6DMSP72K2H": {
+      "name": "A3",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 57
+    },
+    "01EJ4EP72BN4AQQ0TT5VFNNYJE": {
+      "name": "A#3",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 58
+    },
+    "01EJ4ES2ME35AJ2J5T1W0Y6D1M": {
+      "name": "B3",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 59
+    },
+    "01EJ4ESAKS65B9CGBDSDZM18MA": {
+      "name": "C4",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 60
+    },
+    "01EJ4ESXPNS487SN4ZYNC3J29A": {
+      "name": "C#4",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 61
+    },
+    "01EJ4ET318QASVA5XNK2QX5ZKS": {
+      "name": "D4",
+      "type": "input-button",
+      "command": "noteoff",
+      "channel": 0,
+      "control": 62
+    },
+    "01EJ4ET8BQ5VSEV555Q66J12TH": {
+      "name": "D#4",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 63
+    },
+    "01EJ4ETH1JNXEW6Z6E3WVYJY2N": {
+      "name": "E4",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 64
+    },
+    "01EJ4EVGBN74K4B8M6KTD5R04C": {
+      "name": "F4",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 65
+    },
+    "01EJ4EVSZ043WABNB5ZBBT7FP2": {
+      "name": "F#4",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 66
+    },
+    "01EJ4EW1CR4Y1DS7KJB4FGVHM7": {
+      "name": "G4",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 67
+    },
+    "01EJ4EW5QT9AQ4BQ46AWPH552C": {
+      "name": "G#4",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 68
+    },
+    "01EJ4EXD4RM0WFMRA6JC2FN74B": {
+      "name": "A4",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 69
+    },
+    "01EJ4EXSS0YK2ZS91YHSBHWW96": {
+      "name": "A#4",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 70
+    },
+    "01EJ4EY1FGW5AETJ6S2FD822E5": {
+      "name": "B4",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 71
+    },
+    "01EJ4EY6A3763B3M1B6QCHFPY5": {
+      "name": "C5",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 72
+    },
+    "01EJ4EYAMSXAX5QV65ASWZ4XAB": {
+      "name": "C#5",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 73
+    },
+    "01EJ4EYETJ9ZDXVXEB4RR6WT1Y": {
+      "name": "D5",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 74
+    },
+    "01EJ4EYMWXPKT3GTB9W86Z4B6E": {
+      "name": "D#5",
+      "type": "input-button",
+      "command": "noteoff",
+      "channel": 0,
+      "control": 75
+    },
+    "01EJ4EYSMRQMQ5ZEMA4K4FW4MP": {
+      "name": "E5",
+      "type": "input-button",
+      "command": "noteon",
+      "channel": 0,
+      "control": 76
+    }
+  },
+  "groups": {
+    "01EEQ9RN91JSGDCB8NNFMGJAQN": {
+      "name": "Blue",
+      "faders": [
+        "01EEQ9RN90KRMJCEZ0YCPFY72P"
+      ],
+      "mute": [
+        "01EEQ9RN91Z4CMKGKMWWKJ7QM6"
+      ],
+      "assign": [
+        "01EJ4EGJ8DRJFBTQSWTWB2YQGE"
+      ],
+      "run": [
+        "01EEQ9RN91M5H2HCK1JV9JX70C"
+      ]
+    },
+    "01EEQ9RN91RR4W167BAH7QNS8E": {
+      "name": "Green",
+      "faders": [
+        "01EEQ9RN91M6NZAJ4YY3X152FY"
+      ],
+      "mute": [
+        "01EEQ9RN91KSR6DYKEW0TQ2ANE"
+      ],
+      "assign": [
+        "01EJ4EGVTPC32PFB2TWFPSSGJ5"
+      ],
+      "run": [
+        "01EEQ9RN91VTR0QR6AMVY825NV"
+      ]
+    },
+    "01EEQ9RN9198CGDC61GN6WETF5": {
+      "name": "White",
+      "faders": [
+        "01EEQ9RN91BE8PVPB1KDTCFSGS"
+      ],
+      "mute": [
+        "01EEQ9RN912FGAXBS6FFBJ6MNE"
+      ],
+      "assign": [
+        "01EJ4EH603JGM04N7Q555YVPMZ"
+      ],
+      "run": [
+        "01EEQ9RN91D150SYYP00FCXHV4"
+      ]
+    },
+    "01EEQ9RN91X1BFEG8W336KNP78": {
+      "name": "Red",
+      "faders": [
+        "01EEQ9RN91R0FA9X6TKZJCCSYP"
+      ],
+      "mute": [
+        "01EEQ9RN91NKZTQRG5G4SZ58GH"
+      ],
+      "assign": [
+        "01EJ4EHETRRP98B9PJCG6JPJBT"
+      ],
+      "run": [
+        "01EEQ9RN91VFW3FP2WSR19590J"
+      ]
+    }
+  }
+}

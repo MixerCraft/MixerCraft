@@ -1,0 +1,575 @@
+{
+  "name": "Korg nanoKONTROL2",
+  "input": "nanoKONTROL2",
+  "output": "nanoKONTROL2",
+  "preset": true,
+  "controls": {
+    "01EEQ9RHH3ZVKWB6WC00GQCSAF": {
+      "control": 0,
+      "name": "Fader 1",
+      "type": "input-fader"
+    },
+    "01EEQ9RHH31J9MZ4EJRBH6ZCMH": {
+      "command": "cc",
+      "control": 48,
+      "name": "Fader 1 M",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH30WKNZK09EE2Y3K57": {
+      "command": "cc",
+      "control": 32,
+      "name": "Fader 1 S",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH30ABAGTZJ9BMJYTJ7": {
+      "control": 1,
+      "name": "Fader 2",
+      "type": "input-fader"
+    },
+    "01EEQ9RHH3QG0DDBS3A5KHN3C5": {
+      "command": "cc",
+      "control": 49,
+      "name": "Fader 2 M",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH3RGJWJ50W4XZVZHYA": {
+      "command": "cc",
+      "control": 33,
+      "name": "Fader 2 S",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH3RZBMEV6KF7G4Z84N": {
+      "control": 2,
+      "name": "Fader 3",
+      "type": "input-fader"
+    },
+    "01EEQ9RHH3G1AVWYS4P08XHJ4T": {
+      "command": "cc",
+      "control": 50,
+      "name": "Fader 3 M",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH3JPFEAA7H822NAB9E": {
+      "command": "cc",
+      "control": 34,
+      "name": "Fader 3 S",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH38B7P206CC1B3YJQ7": {
+      "control": 3,
+      "name": "Fader 4",
+      "type": "input-fader"
+    },
+    "01EEQ9RHH4KBHDRYWGFSNDFF2X": {
+      "command": "cc",
+      "control": 51,
+      "name": "Fader 4 M",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH4DB0S7VHEHHWXTXJZ": {
+      "command": "cc",
+      "control": 35,
+      "name": "Fader 4 S",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH4FEDR3NHWDWRBC85W": {
+      "control": 4,
+      "name": "Fader 5",
+      "type": "input-fader"
+    },
+    "01EEQ9RHH4VFB23Z1RGC2QMZE2": {
+      "command": "cc",
+      "control": 52,
+      "name": "Fader 5 M",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH4S49W3R61ND47BVR5": {
+      "command": "cc",
+      "control": 36,
+      "name": "Fader 5 S",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH46NT14TDR61KCRS9T": {
+      "control": 5,
+      "name": "Fader 6",
+      "type": "input-fader"
+    },
+    "01EEQ9RHH47G2ZTB7HWP69QG19": {
+      "command": "cc",
+      "control": 53,
+      "name": "Fader 6 M",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH4NSK7H2109RHDP1PZ": {
+      "command": "cc",
+      "control": 37,
+      "name": "Fader 6 S",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH41Q6EH80G282BJJAC": {
+      "control": 6,
+      "name": "Fader 7",
+      "type": "input-fader"
+    },
+    "01EEQ9RHH4T9220K731HYBGDEG": {
+      "command": "cc",
+      "control": 54,
+      "name": "Fader 7 M",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH5SHX2V8412HJ5RX1R": {
+      "command": "cc",
+      "control": 38,
+      "name": "Fader 7 S",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH56NZFJK7FDQC86C14": {
+      "control": 7,
+      "name": "Fader 8",
+      "type": "input-fader"
+    },
+    "01EEQ9RHH53NBD8R744V63GT1C": {
+      "command": "cc",
+      "control": 55,
+      "name": "Fader 8 M",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH5RPD75PFHGB28VEPW": {
+      "command": "cc",
+      "control": 39,
+      "name": "Fader 8 S",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH58702BABF0XBJ4FNT": {
+      "control": 58,
+      "command": "cc",
+      "name": "Track: Previous",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH55NQCAXMF96C684QJ": {
+      "control": 59,
+      "command": "cc",
+      "name": "Track: Next",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH5Q9AJP88F8PTBHG6N": {
+      "control": 46,
+      "command": "cc",
+      "name": "Cycle",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH5EZVCFF5428XHBBQM": {
+      "control": 60,
+      "command": "cc",
+      "name": "Marker: Set",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH5MQJ5WNWE2VTR8V97": {
+      "control": 61,
+      "command": "cc",
+      "name": "Marker: Previous",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH6SSJT4ZGQZCD0T0YC": {
+      "control": 62,
+      "command": "cc",
+      "name": "Marker: Next",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH6221F9YJQ0PR0WKRT": {
+      "control": 43,
+      "command": "cc",
+      "name": "Rewind",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH6TK59NR207QEAJAPE": {
+      "control": 44,
+      "command": "cc",
+      "name": "Fast-forward",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH6PJ0VE570CKZ8993V": {
+      "control": 42,
+      "command": "cc",
+      "name": "Stop",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH6F3EDCAQM41C2XW1G": {
+      "control": 41,
+      "command": "cc",
+      "name": "Play",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EEQ9RHH6J2340R8Y8T38PJ5V": {
+      "control": 45,
+      "command": "cc",
+      "name": "Record",
+      "type": "input-button",
+      "automaticIndicator": true
+    },
+    "01EJ4F9FB1XXDHTQEJSYGJHZAK": {
+      "name": "Fader 1 R",
+      "type": "input-button",
+      "control": 64,
+      "automaticIndicator": true,
+      "command": "cc"
+    },
+    "01EJ4FB0WBQVZBWSS2YMZP30DV": {
+      "name": "Fader 2 R",
+      "type": "input-button",
+      "control": 65,
+      "command": "cc",
+      "automaticIndicator": true
+    },
+    "01EJ4FBQ1HNSK2FJDVNKYZBHA7": {
+      "name": "Fader 3 R",
+      "type": "input-button",
+      "control": 66,
+      "command": "cc",
+      "automaticIndicator": true
+    },
+    "01EJ4FCG0EN32KKNPXVT8A73GP": {
+      "name": "Fader 4 R",
+      "type": "input-button",
+      "automaticIndicator": true,
+      "control": 67,
+      "command": "cc"
+    },
+    "01EJ4FDDJ8WDPEK2A53BWCVBDR": {
+      "name": "Fader 5 R",
+      "type": "input-button",
+      "automaticIndicator": true,
+      "control": 68,
+      "command": "cc"
+    },
+    "01EJ4FDYX8ZY693D381J1G2XZZ": {
+      "name": "Fader 6 R",
+      "type": "input-button",
+      "control": 69,
+      "automaticIndicator": true,
+      "command": "cc"
+    },
+    "01EJ4FE8484AWR833HTM2Q5NZE": {
+      "name": "Fader 7 R",
+      "type": "input-button",
+      "control": 70,
+      "command": "cc",
+      "automaticIndicator": true
+    },
+    "01EJ4FEJARJGD0TGS5N3S95ATT": {
+      "name": "Fader 8 R",
+      "type": "input-button",
+      "control": 71,
+      "command": "cc",
+      "automaticIndicator": true
+    },
+    "01EJ4FKM4MC7ZA2WQ2CNCHJ3YK": {
+      "name": "Fader 1 Knob",
+      "type": "input-fader",
+      "control": 16
+    },
+    "01EJ4FM5FZGMM0WPFEBRJS7AVT": {
+      "name": "Fader 2 Knob",
+      "type": "input-fader",
+      "control": 17
+    },
+    "01EJ4FMES3QY59X6FTMM0H5PGF": {
+      "name": "Fader 3 Knob",
+      "type": "input-fader",
+      "control": 18
+    },
+    "01EJ4FMNSWFMMWKD3F1XJ070GY": {
+      "name": "Fader 4 Knob",
+      "type": "input-fader",
+      "control": 19
+    },
+    "01EJ4FMV27SMCBE46J73VDQ6WQ": {
+      "name": "Fader 5 Knob",
+      "type": "input-fader",
+      "control": 20
+    },
+    "01EJ4FN04H7BWJZ6KWHQENY7DP": {
+      "name": "Fader 6 Knob",
+      "type": "input-fader",
+      "control": 21
+    },
+    "01EJ4FN5GD9EPDVS1QVRFJBK1C": {
+      "name": "Fader 7 Knob",
+      "type": "input-fader",
+      "control": 22
+    },
+    "01EJ4FN9F75A33Q8V1Q041YN6Q": {
+      "name": "Fader 8 Knob",
+      "type": "input-fader",
+      "control": 23
+    }
+  },
+  "groups": {
+    "01EEQ9RHH3PKEV3PVFTFBKNZ33": {
+      "name": "Fader 1",
+      "faders": [
+        "01EEQ9RHH3ZVKWB6WC00GQCSAF"
+      ],
+      "mute": [
+        "01EEQ9RHH31J9MZ4EJRBH6ZCMH"
+      ],
+      "muteIndicators": [
+        "01EEQ9RHH31J9MZ4EJRBH6ZCMH"
+      ],
+      "assign": [
+        "01EEQ9RHH30WKNZK09EE2Y3K57"
+      ],
+      "assignIndicators": [
+        "01EEQ9RHH30WKNZK09EE2Y3K57"
+      ],
+      "run": [
+        "01EJ4F9FB1XXDHTQEJSYGJHZAK"
+      ],
+      "runIndicators": [
+        "01EJ4F9FB1XXDHTQEJSYGJHZAK"
+      ]
+    },
+    "01EEQ9RHH375N9X0HZD374M6NM": {
+      "name": "Fader 2",
+      "faders": [
+        "01EEQ9RHH30ABAGTZJ9BMJYTJ7"
+      ],
+      "mute": [
+        "01EEQ9RHH3QG0DDBS3A5KHN3C5"
+      ],
+      "muteIndicators": [
+        "01EEQ9RHH3QG0DDBS3A5KHN3C5"
+      ],
+      "assign": [
+        "01EEQ9RHH3RGJWJ50W4XZVZHYA"
+      ],
+      "assignIndicators": [
+        "01EEQ9RHH3RGJWJ50W4XZVZHYA"
+      ],
+      "run": [
+        "01EJ4FB0WBQVZBWSS2YMZP30DV"
+      ],
+      "runIndicators": [
+        "01EJ4FB0WBQVZBWSS2YMZP30DV"
+      ]
+    },
+    "01EEQ9RHH35KG6JT28J6902RFK": {
+      "name": "Fader 3",
+      "faders": [
+        "01EEQ9RHH3RZBMEV6KF7G4Z84N"
+      ],
+      "mute": [
+        "01EEQ9RHH3G1AVWYS4P08XHJ4T"
+      ],
+      "muteIndicators": [
+        "01EEQ9RHH3G1AVWYS4P08XHJ4T"
+      ],
+      "assign": [
+        "01EEQ9RHH3JPFEAA7H822NAB9E"
+      ],
+      "assignIndicators": [
+        "01EEQ9RHH3JPFEAA7H822NAB9E"
+      ],
+      "run": [
+        "01EJ4FBQ1HNSK2FJDVNKYZBHA7"
+      ],
+      "runIndicators": [
+        "01EJ4FBQ1HNSK2FJDVNKYZBHA7"
+      ]
+    },
+    "01EEQ9RHH374SH1VKN45V39AR7": {
+      "name": "Fader 4",
+      "faders": [
+        "01EEQ9RHH38B7P206CC1B3YJQ7"
+      ],
+      "mute": [
+        "01EEQ9RHH4KBHDRYWGFSNDFF2X"
+      ],
+      "muteIndicators": [
+        "01EEQ9RHH4KBHDRYWGFSNDFF2X"
+      ],
+      "assign": [
+        "01EEQ9RHH4DB0S7VHEHHWXTXJZ"
+      ],
+      "assignIndicators": [
+        "01EEQ9RHH4DB0S7VHEHHWXTXJZ"
+      ],
+      "run": [
+        "01EJ4FCG0EN32KKNPXVT8A73GP"
+      ],
+      "runIndicators": [
+        "01EJ4FCG0EN32KKNPXVT8A73GP"
+      ]
+    },
+    "01EEQ9RHH4AVXYCNDAB45BHXTQ": {
+      "name": "Fader 5",
+      "faders": [
+        "01EEQ9RHH4FEDR3NHWDWRBC85W"
+      ],
+      "mute": [
+        "01EEQ9RHH4VFB23Z1RGC2QMZE2"
+      ],
+      "muteIndicators": [
+        "01EEQ9RHH4VFB23Z1RGC2QMZE2"
+      ],
+      "assign": [
+        "01EEQ9RHH4S49W3R61ND47BVR5"
+      ],
+      "assignIndicators": [
+        "01EEQ9RHH4S49W3R61ND47BVR5"
+      ],
+      "run": [
+        "01EJ4FDDJ8WDPEK2A53BWCVBDR"
+      ],
+      "runIndicators": [
+        "01EJ4FDDJ8WDPEK2A53BWCVBDR"
+      ]
+    },
+    "01EEQ9RHH40Q9970QV31MTMJPC": {
+      "name": "Fader 6",
+      "faders": [
+        "01EEQ9RHH46NT14TDR61KCRS9T"
+      ],
+      "mute": [
+        "01EEQ9RHH47G2ZTB7HWP69QG19"
+      ],
+      "muteIndicators": [
+        "01EEQ9RHH47G2ZTB7HWP69QG19"
+      ],
+      "assign": [
+        "01EEQ9RHH4NSK7H2109RHDP1PZ"
+      ],
+      "assignIndicators": [
+        "01EEQ9RHH4NSK7H2109RHDP1PZ"
+      ],
+      "run": [
+        "01EJ4FDYX8ZY693D381J1G2XZZ"
+      ],
+      "runIndicators": [
+        "01EJ4FDYX8ZY693D381J1G2XZZ"
+      ]
+    },
+    "01EEQ9RHH4SZKWASCWP0X3K39T": {
+      "name": "Fader 7",
+      "faders": [
+        "01EEQ9RHH41Q6EH80G282BJJAC"
+      ],
+      "mute": [
+        "01EEQ9RHH4T9220K731HYBGDEG"
+      ],
+      "muteIndicators": [
+        "01EEQ9RHH4T9220K731HYBGDEG"
+      ],
+      "assign": [
+        "01EEQ9RHH5SHX2V8412HJ5RX1R"
+      ],
+      "assignIndicators": [
+        "01EEQ9RHH5SHX2V8412HJ5RX1R"
+      ],
+      "run": [
+        "01EJ4FE8484AWR833HTM2Q5NZE"
+      ],
+      "runIndicators": [
+        "01EJ4FE8484AWR833HTM2Q5NZE"
+      ]
+    },
+    "01EEQ9RHH5EQFH8FN71BRR9D0E": {
+      "name": "Fader 8",
+      "faders": [
+        "01EEQ9RHH56NZFJK7FDQC86C14"
+      ],
+      "mute": [
+        "01EEQ9RHH53NBD8R744V63GT1C"
+      ],
+      "muteIndicators": [
+        "01EEQ9RHH53NBD8R744V63GT1C"
+      ],
+      "assign": [
+        "01EEQ9RHH5RPD75PFHGB28VEPW"
+      ],
+      "assignIndicators": [
+        "01EEQ9RHH5RPD75PFHGB28VEPW"
+      ],
+      "run": [
+        "01EJ4FEJARJGD0TGS5N3S95ATT"
+      ],
+      "runIndicators": [
+        "01EJ4FEJARJGD0TGS5N3S95ATT"
+      ]
+    },
+    "01ETGMBRX70K43DZAG69TAGHWR": {
+      "name": "Knob 1",
+      "faders": [
+        "01EJ4FKM4MC7ZA2WQ2CNCHJ3YK"
+      ]
+    },
+    "01ETGMC03QN86JGF5TDBB3GSZ5": {
+      "name": "Knob 2",
+      "faders": [
+        "01EJ4FM5FZGMM0WPFEBRJS7AVT"
+      ]
+    },
+    "01ETGMC45SP1G88X2FJ5XGCDM2": {
+      "name": "Knob 3",
+      "faders": [
+        "01EJ4FMES3QY59X6FTMM0H5PGF"
+      ]
+    },
+    "01ETGMC7DH54HDBRJ4D5HS8N8E": {
+      "name": "Knob 4",
+      "faders": [
+        "01EJ4FMNSWFMMWKD3F1XJ070GY"
+      ]
+    },
+    "01ETGMKM2886Z2QVPWMC87NRRP": {
+      "name": "Knob 5",
+      "faders": [
+        "01EJ4FMV27SMCBE46J73VDQ6WQ"
+      ]
+    },
+    "01ETGMKTG2D12JG5XMF6MP3WWW": {
+      "name": "Knob 6",
+      "faders": [
+        "01EJ4FN04H7BWJZ6KWHQENY7DP"
+      ]
+    },
+    "01ETGMM0H4Z8J3SS87DQN1WQ7N": {
+      "name": "Knob 7",
+      "faders": [
+        "01EJ4FN5GD9EPDVS1QVRFJBK1C"
+      ]
+    },
+    "01ETGMM2GQ4MNMNA0C6XJMWB6V": {
+      "name": "Knob 8",
+      "faders": [
+        "01EJ4FN9F75A33Q8V1Q041YN6Q"
+      ]
+    }
+  }
+}
