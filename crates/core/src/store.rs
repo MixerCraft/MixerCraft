@@ -1,5 +1,6 @@
 //! Profiles on disk: one MIDI Mixer-format `.json` file per profile in the `Profiles` folder (the shipped
-//! presets and the user's own side by side; the `preset` flag marks the read-only ones).
+//! presets and the user's own side by side; the `preset` flag marks those that came with MixerCraft or its
+//! store, and all of them can be edited).
 
 use crate::{Profile, mmprofile};
 use std::path::{Path, PathBuf};
@@ -101,14 +102,14 @@ impl ProfileStore {
         std::fs::remove_file(self.path_for(name)).map_err(|e| e.to_string())
     }
 
-    /// Read a MIDI Mixer profile file into a new, editable profile saved in the folder.
+    /// Read a MIDI Mixer profile file into a new profile saved in the folder.
     /// Returns the profile and how many things could not be imported.
     pub fn import_file(&self, path: &Path) -> Result<(Profile, usize), String> {
         let text =
             std::fs::read_to_string(path).map_err(|e| format!("could not read the file: {e}"))?;
         let i = mmprofile::import(&text).map_err(|e| e.to_string())?;
         let mut p = i.profile;
-        p.preset = false; // an imported profile is yours to edit, whatever the file says
+        p.preset = false; // an imported profile is your own, whatever the file says
         if self.exists(&p.name) {
             p.name = self.unique_name(&format!("{} (imported)", p.name));
         }
@@ -123,7 +124,7 @@ impl ProfileStore {
     pub fn install_text(&self, text: &str, replace: bool) -> Result<(Profile, usize), String> {
         let i = mmprofile::import(text).map_err(|e| e.to_string())?;
         let mut p = i.profile;
-        p.preset = false;
+        p.preset = true;
         if self.exists(&p.name) && !replace {
             p.name = self.unique_name(&format!("{} (downloaded)", p.name));
         }
