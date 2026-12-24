@@ -1,0 +1,42 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.5.0"
+edition = "2024"
+license = "MIT"
+rust-version = "1.95"
+
+# Quick and small: the program spends its life waiting for MIDI and audio, so it is built for speed
+# with link-time optimisation and without symbols.
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 4
+strip = true
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+log = "0.4"
+
+# craft-libs, pinned to one commit. Bump the rev (and the egui/winit revs below, which must
+# match craft-libs' own [patch.crates-io] at that commit) together.
+craft-theme = { git = "https://github.com/storytold/craft-libs", rev = "70048018acb0c84696252e0746ba6c8cc3143049" }
+craft-theme-store = { git = "https://github.com/storytold/craft-libs", rev = "70048018acb0c84696252e0746ba6c8cc3143049" }
+craft-update = { git = "https://github.com/storytold/craft-libs", rev = "70048018acb0c84696252e0746ba6c8cc3143049" }
+craft-settings = { git = "https://github.com/storytold/craft-libs", rev = "70048018acb0c84696252e0746ba6c8cc3143049" }
+
+# craft-libs builds against a storytold fork of egui/winit; an app must patch to the same revs.
+[patch.crates-io]
+ecolor = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+emath = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+epaint = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+epaint_default_fonts = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+egui = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+egui-winit = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+egui-wgpu = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+eframe = { git = "https://github.com/storytold/egui.git", rev = "131f0f905fe8836407e92f2d7a3628133e2bcb6e" }
+winit = { git = "https://github.com/storytold/winit.git", rev = "60d49bec0ab21a0f085dd0f89587771d42fdeda4" }
