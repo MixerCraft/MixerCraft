@@ -1,0 +1,1 @@
+{ "name": "mixercraft-fixture", "version": "1.0.0", "private": true, "dependencies": { "midi-mixer-plugin": "1.0.2" } }
