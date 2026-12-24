@@ -292,8 +292,8 @@ impl Profile {
         )
     }
 
-    /// A copy the user can edit (presets are read-only).
-    pub fn copy_for_editing(&self) -> Profile {
+    /// A copy of this profile under a new name, as the user's own.
+    pub fn copy(&self) -> Profile {
         let name = format!("{} (copy)", self.name);
         Profile {
             id: Profile::id_from_name(&name),
