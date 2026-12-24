@@ -1,0 +1,509 @@
+{
+  "name": "Akai Professional Fire",
+  "input": "FL STUDIO FIRE",
+  "output": "FL STUDIO FIRE",
+  "preset": true,
+  "controls": {
+    "01EP6Y4AG7WS9C55JGRFQ3DESG": {
+      "name": "Rotary 1 (Volume)",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "cc",
+      "channel": 0,
+      "control": 16,
+      "delta": {
+        "down": 127,
+        "up": 1,
+        "downDirection": "down"
+      }
+    },
+    "01EP6YSH03BVF8Y9A8FBCRYC77": {
+      "name": "Mute Channel 1",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 36
+    },
+    "01EP6ZH5QC76F23NZQCK6EVZ0Y": {
+      "name": "Rotary 2 (Pan)",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "cc",
+      "channel": 0,
+      "control": 17,
+      "delta": {
+        "down": 127,
+        "up": 1,
+        "downDirection": "down"
+      }
+    },
+    "01EP6ZJQ5ATJ59MSVJJ372VRXY": {
+      "name": "Mute Channel 2",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 37
+    },
+    "01EP6ZK4GPDM6CDX31Q8G7C8K9": {
+      "name": "Rotary 3 (Filter)",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "cc",
+      "channel": 0,
+      "control": 18,
+      "delta": {
+        "upDirection": "up",
+        "downDirection": "down",
+        "up": 1,
+        "down": 127
+      }
+    },
+    "01EP6ZKJAN8Q3AYDM7EWFMEZXE": {
+      "name": "Mute Channel 3",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 38
+    },
+    "01EP6ZKXFFJ3XMSPZC9XXC5C8P": {
+      "name": "Rotary 4 (Resonance)",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "cc",
+      "channel": 0,
+      "control": 19,
+      "delta": {
+        "down": 127,
+        "downDirection": "down",
+        "up": 1,
+        "upDirection": "up"
+      }
+    },
+    "01EP6ZM17TJ6W61WQG510S4Y7R": {
+      "name": "Mute Channel 4",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 39
+    },
+    "01EP79TZJSFDP1EA3ZE2BHFBX7": {
+      "name": "Rotary 5 (Select)",
+      "type": "input-fader",
+      "isTrusted": true,
+      "command": "cc",
+      "channel": 0,
+      "control": 118,
+      "delta": {
+        "down": 127,
+        "up": 1,
+        "downDirection": "down"
+      }
+    },
+    "01EP7A4EAJD0HTBWEJD2QG5B74": {
+      "name": "Play",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 51
+    },
+    "01EP7A5NT5XJD5ERAZ4W67JM7X": {
+      "name": "Stop",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 52
+    },
+    "01EP7A8M5KZ6DY4AYZKWANFZQM": {
+      "name": "Record",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 53
+    },
+    "01EP7AAVGYRVYGTKFGHYP5MJK9": {
+      "name": "Focus Mute (Select)",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 25
+    },
+    "01EP9ZGWG4RXY0MTA99144FG3P": {
+      "name": "Master Mute (Browser)",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 33
+    },
+    "01EP9ZPD8E4YM2J4FDSX4JQ1JY": {
+      "name": "Master Mute Indicator (Browser)",
+      "type": "output",
+      "control": 33,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 2
+    },
+    "01EP9ZSCNSF060SH9Z4YB2RZ2V": {
+      "name": "Mute 1 Indicator",
+      "type": "output",
+      "control": 36,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 0,
+      "minValue": 2
+    },
+    "01EP9ZVJHMJTBXHPJXHTTFK8G7": {
+      "name": "Mute 2 Indicator",
+      "type": "output",
+      "control": 37,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 0,
+      "minValue": 2
+    },
+    "01EP9ZWR4DVP64T188595YVMX8": {
+      "name": "Mute 3 Indicator",
+      "type": "output",
+      "control": 38,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 0,
+      "minValue": 2
+    },
+    "01EP9ZXS21THKR8HP5YNQ405FG": {
+      "name": "Mute 4 Indicator",
+      "type": "output",
+      "control": 39,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 0,
+      "minValue": 2
+    },
+    "01EPA01JDR45KXDJTMWS596NK5": {
+      "name": "Channel 1 Indicator",
+      "type": "output",
+      "control": 40,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 4,
+      "minValue": 0
+    },
+    "01EPA17N5TMNKJQF63KDFMK79Z": {
+      "name": "Channel 2 Indicator",
+      "type": "output",
+      "isTrusted": true,
+      "control": 41,
+      "maxValue": 4,
+      "minValue": 0
+    },
+    "01EPA18KJB9N2BPS5E05NK20T8": {
+      "name": "Channel 3 Indicator",
+      "type": "output",
+      "isTrusted": true,
+      "control": 42,
+      "maxValue": 4,
+      "minValue": 0
+    },
+    "01EPA19G88NNDY8W6A3B8753Y4": {
+      "name": "Channel 4 Indicator",
+      "type": "output",
+      "isTrusted": true,
+      "control": 43,
+      "maxValue": 4,
+      "minValue": 0
+    },
+    "01EPA4HJJASB9W3XGTQKQYX1HM": {
+      "name": "Pattern Up",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 31
+    },
+    "01EPA4HZRPJS6FYDPR5DWV69TN": {
+      "name": "Pattern Up Indicator",
+      "type": "output",
+      "control": 31,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 2
+    },
+    "01EPA4JRJH5DGGD768CH61AX08": {
+      "name": "Pattern Down",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 32
+    },
+    "01EPA4KEVGY9YF4NRA6C9D75ST": {
+      "name": "Pattern Down Indicator",
+      "type": "output",
+      "control": 32,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 2
+    },
+    "01EPA4M5DS0HZ5NFY2HZ0MSSGY": {
+      "name": "User Mode",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 26
+    },
+    "01EPA4WFZBPNCB5PAW69V1543W": {
+      "name": "Play Indicator",
+      "type": "output",
+      "control": 51,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 4
+    },
+    "01EPA4WWHQYG79JAVRAQGR2ZY2": {
+      "name": "Stop Indicator",
+      "type": "output",
+      "control": 52,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 4
+    },
+    "01EPA4XG7FDPWA3EB9AXX84Q0T": {
+      "name": "Record Indicator",
+      "type": "output",
+      "control": 53,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 4
+    },
+    "01EPA4XQSTYTAWGM2K019XBGG2": {
+      "name": "Pattern",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 50
+    },
+    "01EPA4YA4GFV381EXR497NCE77": {
+      "name": "Pattern Indicator",
+      "type": "output",
+      "control": 50,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 4
+    },
+    "01EPA4ZMNKEA7MJEJXYD1NNG5B": {
+      "name": "Grid Left",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteoff",
+      "channel": 0,
+      "control": 34
+    },
+    "01EPA4ZY12878EFY331A1Q9P5Y": {
+      "name": "Grid Left Indicator",
+      "type": "output",
+      "control": 34,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 2
+    },
+    "01EPA51C48NXRREZQK9DKJ1J13": {
+      "name": "Grid Right",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 35
+    },
+    "01EPA51M5XGFZC0TM06YKJ1FSQ": {
+      "name": "Grid Right Indicator",
+      "type": "output",
+      "control": 35,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 2
+    },
+    "01EPA51VHFF2C4ESWFHMCZNJGW": {
+      "name": "Step",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 44
+    },
+    "01EPA52HVSVBE2WRW4TAYFRVR1": {
+      "name": "Step Indicator",
+      "type": "output",
+      "control": 44,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 4
+    },
+    "01EPA53DK8WDFKZY1G4B0561XJ": {
+      "name": "Note",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 45
+    },
+    "01EPA53Q8F4XXD8BW1PHSM3991": {
+      "name": "Note Indicator",
+      "type": "output",
+      "control": 45,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 4
+    },
+    "01EPA53W61RYEVNNGRCC49VG0N": {
+      "name": "Drum",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 46
+    },
+    "01EPA54B7AZVP7SWB4J3F4E1JG": {
+      "name": "Drum Indicator",
+      "type": "output",
+      "control": 46,
+      "maxValue": 4
+    },
+    "01EPA558VWF4HGNKGC86NKN7C9": {
+      "name": "Perform",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 47
+    },
+    "01EPA55W5QENF43CEPHDDT994G": {
+      "name": "Perform Indicator",
+      "type": "output",
+      "control": 47,
+      "channel": 0,
+      "command": "cc"
+    },
+    "01EPA567Q77T9N7MJHRQPXSFE0": {
+      "name": "Shift",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 48
+    },
+    "01EPA56JZVPKCY653TENBMVE5A": {
+      "name": "Shift Indicator",
+      "type": "output",
+      "control": 48,
+      "channel": 0,
+      "command": "cc",
+      "maxValue": 4
+    },
+    "01EPA56VJZQVMC3AKN22C8V5RR": {
+      "name": "Alt",
+      "type": "input-button",
+      "isTrusted": true,
+      "command": "noteon",
+      "channel": 0,
+      "control": 49
+    },
+    "01EPA57AT1V2W6Q6SVWD1RPWXJ": {
+      "name": "Alt Indicator",
+      "type": "output",
+      "control": 49,
+      "channel": 0,
+      "command": "cc"
+    }
+  },
+  "groups": {
+    "01EP6Y8SVGKR1HBADMHPK7BVQ3": {
+      "name": "Rotary 1 (Volume)",
+      "faders": [
+        "01EP6Y4AG7WS9C55JGRFQ3DESG"
+      ],
+      "mute": [
+        "01EP6YSH03BVF8Y9A8FBCRYC77"
+      ],
+      "muteIndicators": [
+        "01EP9ZSCNSF060SH9Z4YB2RZ2V"
+      ],
+      "indicators": [
+        "01EPA01JDR45KXDJTMWS596NK5"
+      ]
+    },
+    "01EP6YDQGWD88ZM6BZXVJEA59V": {
+      "name": "Rotary 2 (Pan)",
+      "faders": [
+        "01EP6ZH5QC76F23NZQCK6EVZ0Y"
+      ],
+      "mute": [
+        "01EP6ZJQ5ATJ59MSVJJ372VRXY"
+      ],
+      "muteIndicators": [
+        "01EP9ZVJHMJTBXHPJXHTTFK8G7"
+      ],
+      "indicators": [
+        "01EPA17N5TMNKJQF63KDFMK79Z"
+      ]
+    },
+    "01EP6ZE6BMJZE5M1E6BAY7QAGJ": {
+      "name": "Rotary 3 (Filter)",
+      "faders": [
+        "01EP6ZK4GPDM6CDX31Q8G7C8K9"
+      ],
+      "mute": [
+        "01EP6ZKJAN8Q3AYDM7EWFMEZXE"
+      ],
+      "muteIndicators": [
+        "01EP9ZWR4DVP64T188595YVMX8"
+      ],
+      "indicators": [
+        "01EPA18KJB9N2BPS5E05NK20T8"
+      ]
+    },
+    "01EP6ZTKAVQX4HTZN3GGECBY5Q": {
+      "name": "Rotary 4 (Resonance)",
+      "faders": [
+        "01EP6ZKXFFJ3XMSPZC9XXC5C8P"
+      ],
+      "mute": [
+        "01EP6ZM17TJ6W61WQG510S4Y7R"
+      ],
+      "muteIndicators": [
+        "01EP9ZXS21THKR8HP5YNQ405FG"
+      ],
+      "indicators": [
+        "01EPA19G88NNDY8W6A3B8753Y4"
+      ]
+    },
+    "01EP79X9FHM761DYB0KAVBBQ7A": {
+      "name": "Rotary 5 (Select)",
+      "faders": [
+        "01EP79TZJSFDP1EA3ZE2BHFBX7"
+      ],
+      "mute": [
+        "01EP7AAVGYRVYGTKFGHYP5MJK9"
+      ]
+    },
+    "01EP7AFRT5SBET5C77G284BMAG": {
+      "name": "Master Mute (Browser)",
+      "mute": [
+        "01EP9ZGWG4RXY0MTA99144FG3P"
+      ],
+      "muteIndicators": [
+        "01EP9ZPD8E4YM2J4FDSX4JQ1JY"
+      ],
+      "assign": []
+    }
+  }
+}
