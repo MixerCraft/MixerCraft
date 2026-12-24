@@ -1,0 +1,97 @@
+# Builds and publishes a release. It only runs when started by hand:
+# Actions > Release > Run workflow, then type the new version number.
+name: Release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "New version number, for example 0.5.0"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+
+jobs:
+  version:
+    name: Check the version
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Type the version as three numbers, such as 0.5.0"
+            exit 1
+          fi
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "::error::Version $VERSION has already been released"
+            exit 1
+          fi
+
+  test:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build and publish
+    needs: [version, test]
+    runs-on: windows-latest
+    env:
+      VERSION: ${{ inputs.version }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Update Rust
+        run: rustup update stable; rustup default stable
+      - name: Set the version number
+        shell: bash
+        run: |
+          sed -i "0,/^version = /s/^version = \"[^\"]*\"/version = \"$VERSION\"/" Cargo.toml
+          cargo update --workspace
+      - name: Download Node.js
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $base = "https://nodejs.org/dist/latest-v22.x"
+          Invoke-WebRequest "$base/win-x64/node.exe" -OutFile assets/Node/node.exe
+          $sums = (Invoke-WebRequest "$base/SHASUMS256.txt").Content
+          $expected = ($sums -split "`n" | Where-Object { $_ -match "\swin-x64/node\.exe$" }) -split "\s+" | Select-Object -First 1
+          $actual = (Get-FileHash assets/Node/node.exe -Algorithm SHA256).Hash
+          if ($actual -ne $expected) { throw "node.exe does not match its checksum" }
+      - name: Test the updater
+        run: cargo test --locked -p MixerCraft update
+      - name: Package
+        shell: pwsh
+        run: |
+          ./scripts/package.ps1
+          $zip = "MixerCraft-$env:VERSION-windows-x64.zip"
+          Push-Location dist
+          7z a "..\$zip" MixerCraft
+          Pop-Location
+          "$((Get-FileHash $zip -Algorithm SHA256).Hash.ToLower())  $zip" | Set-Content SHA256SUMS.txt
+      - name: Save the version number to the repository
+        shell: bash
+        run: |
+          if ! git diff --quiet -- Cargo.toml Cargo.lock; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Release $VERSION" -- Cargo.toml Cargo.lock
+            git push origin "HEAD:$GITHUB_REF_NAME"
+          fi
+      - name: Publish the release
+        shell: bash
+        run: |
+          awk -v v="$VERSION" '$0 == "## " v {on=1; next} /^## / {on=0} on' CHANGELOG.md > notes.md
+          flags=()
+          if ! grep -q '[^[:space:]]' notes.md; then flags+=(--generate-notes); else flags+=(--notes-file notes.md); fi
+          if [[ "$VERSION" == 0.* ]]; then flags+=(--prerelease); fi
+          gh release create "v$VERSION" \
+            "MixerCraft-$VERSION-windows-x64.zip" SHA256SUMS.txt \
+            --title "MixerCraft $VERSION" --target "$(git rev-parse HEAD)" "${flags[@]}"
