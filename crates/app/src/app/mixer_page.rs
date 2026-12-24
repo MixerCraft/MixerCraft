@@ -267,6 +267,46 @@ impl MixerCraft {
         }
     }
 
+    /// The picker for a channel of a profile that is not loaded: it only changes what is saved.
+    pub(super) fn saved_target_combo(&mut self, ui: &mut egui::Ui, g: usize, width: f32) {
+        let id = self.shown().id.clone();
+        let target = self
+            .store
+            .get()
+            .mixer
+            .targets
+            .get(&id)
+            .and_then(|t| t.get(g))
+            .map_or(Target::Unassigned, |s| decode(s));
+        let current = self.entry_for(&target);
+        let none = self.entry_for(&Target::Unassigned);
+        let sections = self.picker_sections();
+        let pal = self.style.palette.clone();
+        if let Some(list) = picker::picker_multi(
+            ui,
+            ("saved target", g),
+            width,
+            PickerStyle::Field,
+            &current,
+            &none,
+            &target.members(),
+            &sections,
+            &pal,
+            &mut self.icons,
+            true,
+            false,
+        ) {
+            let text = encode(&Target::from_list(list));
+            self.store.update(|s| {
+                let t = s.mixer.targets.entry(id).or_default();
+                if t.len() <= g {
+                    t.resize(g + 1, String::new());
+                }
+                t[g] = text;
+            });
+        }
+    }
+
     /// A plain-language description of what is wrong with the MIDI connection, or None if all is well.
     pub(super) fn midi_problem(&self) -> Option<(String, String)> {
         let ports = if self.in_ports.is_empty() {

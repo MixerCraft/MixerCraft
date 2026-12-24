@@ -46,6 +46,8 @@ enum ProfileTab {
     Assign,
     Groups,
     Controls,
+    /// Which lights each channel uses by default.
+    Lights,
 }
 
 /// The tabs of the Plugins page.
@@ -271,7 +273,9 @@ pub struct MixerCraft {
     config_win: Option<control_config::ConfigWin>,
     /// The address field waiting for MIDI learn.
     cfg_learn: Option<control_config::LearnSlot>,
-    /// Set when a user profile changed; it is saved shortly after the last edit.
+    /// A profile open on the Profiles page that is not the loaded one.
+    view: Option<profile_page::View>,
+    /// Set when the loaded profile changed; it is saved shortly after the last edit.
     profile_dirty: Option<Instant>,
     /// Name typed for the profile.
     saved_as: String,
@@ -498,6 +502,7 @@ impl MixerCraft {
             learning: None,
             config_win: None,
             cfg_learn: None,
+            view: None,
             profile_dirty: None,
             saved_as,
             last_audio: Instant::now(),
@@ -849,7 +854,6 @@ fn multi_select(
     id: &str,
     options: &[(String, String)],
     selected: &mut Vec<String>,
-    enabled: bool,
 ) -> bool {
     let text = if selected.is_empty() {
         "Select…".to_string()
@@ -866,7 +870,7 @@ fn multi_select(
             .join(", ")
     };
     let mut changed = false;
-    ui.add_enabled_ui(enabled, |ui| {
+    ui.scope(|ui| {
         egui::ComboBox::from_id_salt(id)
             .icon(crate::widgets::chevron)
             .width(230.0)
