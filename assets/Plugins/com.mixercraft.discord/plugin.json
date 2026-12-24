@@ -1,0 +1,22 @@
+{
+  "version": "1.0.0",
+  "id": "com.mixercraft.discord",
+  "name": "Discord",
+  "type": "node",
+  "main": "lib/index.js",
+  "icon": "icon.svg",
+  "author": "MixerCraft",
+  "settings": {
+    "clientId": { "label": "Client ID", "required": true, "type": "text" },
+    "clientSecret": { "label": "Client Secret", "required": true, "type": "password" },
+    "presence": { "label": "Presence (populate to disable)", "type": "text", "fallback": "On" },
+    "status": { "label": "Status", "type": "status", "fallback": "Disconnected" },
+    "reconnect": { "label": "Reconnect", "type": "button" }
+  },
+  "mixercraft": {
+    "minVersion": "0.1.0",
+    "description": "Control your Discord microphone, incoming volume, mute, deafen, input mode and every person in your voice channel from your MIDI controller.",
+    "tags": ["discord", "voice", "chat", "mute", "push-to-talk"],
+    "homepage": "https://github.com/MixerCraft/MixerCraft-Plugins"
+  }
+}
