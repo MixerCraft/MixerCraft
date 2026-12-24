@@ -1,0 +1,66 @@
+[package]
+name = "MixerCraft"
+description = "MixerCraft: control Windows volumes (and more) with MIDI. A Rust successor to MIDI Mixer."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[[bin]]
+name = "MixerCraft"
+path = "src/main.rs"
+
+[target.'cfg(windows)'.build-dependencies]
+# Embeds icon/MixerCraft.ico and the version information in MixerCraft.exe.
+winresource = "0.1"
+
+[dependencies]
+mixercraft-core = { path = "../core" }
+mixercraft-audio = { path = "../audio" }
+mixercraft-midi = { path = "../midi" }
+mixercraft-sound = { path = "../sound" }
+mixercraft-plugin-host = { path = "../plugin-host" }
+craft-settings = { workspace = true }
+craft-update = { workspace = true }
+craft-theme = { workspace = true }
+craft-theme-store = { workspace = true }
+eframe = { version = "0.37", default-features = false, features = ["wgpu", "default_fonts", "clipboard", "wayland", "x11"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+log = { workspace = true }
+# Markdown for plugin information pages.
+pulldown-cmark = { version = "0.13", default-features = false }
+# The on-screen display is drawn into a bitmap, then shown in a layered window.
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "png-format"] }
+ab_glyph = "0.2"
+# Checking downloaded profiles against the store's index.
+sha2 = "0.10"
+
+[dev-dependencies]
+zip = { version = "9", default-features = false, features = ["deflate-flate2"] }
+
+[target.'cfg(windows)'.dependencies]
+rfd = { version = "0.15", default-features = false }
+tray-icon = { version = "0.29", default-features = false }
+# Windows' own TLS (SChannel); no extra build tools needed. (Environment proxy variables are honoured.)
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default", "gzip"] }
+
+[target.'cfg(windows)'.dependencies.windows]
+version = "0.62"
+features = [
+  "Win32_Foundation",
+  "Win32_System_Diagnostics_Debug",
+  "Win32_Graphics_Gdi",
+  "Win32_Storage_FileSystem",
+  "Win32_UI_Shell",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_Media",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_HiDpi",
+  "Win32_System_LibraryLoader",
+  "Win32_Media_Audio",
+  "Win32_System_Com",
+  "Devices_Midi",
+  "Devices_Enumeration",
+  "Foundation_Collections",
+]
