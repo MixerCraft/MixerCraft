@@ -1,0 +1,411 @@
+//! What each mixer channel controls, and carrying out volume and mute commands.
+
+use super::*;
+
+impl MixerCraft {
+    /// Whether one resolved target is muted (for several: all of them that exist are).
+    pub(super) fn muted_of(&self, t: &Target) -> bool {
+        let leaves: Vec<Target> = self.leaves(t);
+        let known: Vec<bool> = leaves
+            .iter()
+            .filter_map(|l| match l {
+                Target::Session(id) => self.sessions.iter().find(|s| s.id == *id).map(|s| s.muted),
+                Target::Device(id) => self.devices.iter().find(|d| d.id == *id).map(|d| d.muted),
+                Target::Plugin {
+                    plugin_id,
+                    assignment_id,
+                } => self
+                    .plugins
+                    .iter()
+                    .find(|p| p.id() == plugin_id)
+                    .and_then(|p| p.assignments.get(assignment_id))
+                    .map(|a| a.muted),
+                _ => None,
+            })
+            .collect();
+        !known.is_empty() && known.iter().all(|m| *m)
+    }
+
+    /// Master and Focus are dynamic: turn them into the concrete device or app they mean right now.
+    pub(super) fn resolve(&self, t: &Target) -> Target {
+        match t {
+            Target::Master => self
+                .devices
+                .iter()
+                .find(|d| d.flow == Flow::Output && d.is_default)
+                .map_or(Target::Unassigned, |d| Target::Device(d.id.clone())),
+            Target::Focus => self
+                .focused
+                .clone()
+                .map_or(Target::Unassigned, Target::Session),
+            Target::Multi(list) => {
+                Target::from_list(list.iter().map(|m| self.resolve(m)).collect())
+            }
+            other => other.clone(),
+        }
+    }
+
+    /// The individual, resolved things a target stands for.
+    pub(super) fn leaves(&self, t: &Target) -> Vec<Target> {
+        self.resolve(t).members()
+    }
+
+    /// The settings key of a mixer channel in the current profile.
+    pub(super) fn group_key(&self, group: usize) -> String {
+        format!("{}|{group}", self.engine.profile().id)
+    }
+
+    /// Whether the channel is locked against re-assignment.
+    pub(super) fn is_locked(&self, group: usize) -> bool {
+        let k = self.group_key(group);
+        self.store.get().mixer.locked.contains(&k)
+    }
+
+    /// Lock or unlock a channel, so that pressing Assign cannot change what it controls.
+    pub(super) fn set_locked(&mut self, group: usize, on: bool) {
+        let k = self.group_key(group);
+        self.store.update(|p| {
+            p.mixer.locked.retain(|x| *x != k);
+            if on {
+                p.mixer.locked.push(k);
+            }
+        });
+    }
+
+    /// The channel's gain, 0.05..=1 (1 = the fader covers the full range).
+    pub(super) fn gain_of(&self, group: usize) -> f32 {
+        self.store
+            .get()
+            .mixer
+            .gain
+            .get(&self.group_key(group))
+            .copied()
+            .unwrap_or(1.0)
+            .clamp(0.05, 1.0)
+    }
+
+    /// Set how much a channel scales its fader value.
+    pub(super) fn set_gain(&mut self, group: usize, gain: f32) {
+        let k = self.group_key(group);
+        self.store.update(|p| {
+            if (gain - 1.0).abs() < 0.005 {
+                p.mixer.gain.remove(&k);
+            } else {
+                p.mixer.gain.insert(k, gain.clamp(0.05, 1.0));
+            }
+        });
+        // The fader stays where it is; only the volume that is sent changes.
+        let pos = self
+            .fader_pos
+            .get(group)
+            .copied()
+            .flatten()
+            .unwrap_or_else(|| self.engine.view(group).0);
+        self.remember_fader(group, pos);
+        let volume = (pos * self.gain_of(group)).clamp(0.0, 1.0);
+        let target = self.engine.target(group).clone();
+        for leaf in self.leaves(&target) {
+            let _ = self.set_leaf_volume(&leaf, volume);
+        }
+    }
+
+    /// Note where a channel's fader is, separately from the volume it produces.
+    pub(super) fn remember_fader(&mut self, group: usize, pos: f32) {
+        if self.fader_pos.len() <= group {
+            self.fader_pos.resize(group + 1, None);
+            self.fader_set_at.resize(group + 1, None);
+        }
+        self.fader_pos[group] = Some(pos.clamp(0.0, 1.0));
+        self.fader_set_at[group] = Some(Instant::now());
+    }
+
+    /// The name shown above a channel: the user's own, or what it controls, or the profile's.
+    pub(super) fn label_of(&self, group: usize) -> String {
+        if let Some(l) = self
+            .store
+            .get()
+            .mixer
+            .labels
+            .get(&self.group_key(group))
+            .filter(|l| !l.trim().is_empty())
+        {
+            return l.clone();
+        }
+        let t = self.engine.target(group).clone();
+        let members = t.members();
+        match members.len() {
+            0 => self.engine.profile().groups[group].name.clone(),
+            1 => self.entry_for(&members[0]).label,
+            n => format!("{} + {}", self.entry_for(&members[0]).label, n - 1),
+        }
+    }
+
+    /// Give a channel a name of the user's choosing; blank restores the default.
+    pub(super) fn set_label(&mut self, group: usize, text: &str) {
+        let k = self.group_key(group);
+        let text = text.to_string();
+        self.store.update(|p| {
+            if text.trim().is_empty() {
+                p.mixer.labels.remove(&k);
+            } else {
+                p.mixer.labels.insert(k, text);
+            }
+        });
+    }
+
+    /// Set the volume of one app, device or plugin entry.
+    pub(super) fn set_leaf_volume(&mut self, t: &Target, volume: f32) -> Result<(), String> {
+        match t {
+            Target::Session(id) => self
+                .audio
+                .set_session_volume(id, volume)
+                .map_err(|e| e.to_string()),
+            Target::Device(id) => self
+                .audio
+                .set_device_volume(id, volume)
+                .map_err(|e| e.to_string()),
+            Target::Plugin {
+                plugin_id,
+                assignment_id,
+            } => {
+                if let Some(p) = self.plugin_mut(plugin_id) {
+                    p.send_volume(assignment_id, volume);
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Mute or unmute one app, device or plugin entry.
+    pub(super) fn set_leaf_mute(&mut self, t: &Target, muted: bool) -> Result<(), String> {
+        match t {
+            Target::Session(id) => self
+                .audio
+                .set_session_mute(id, muted)
+                .map_err(|e| e.to_string()),
+            Target::Device(id) => self
+                .audio
+                .set_device_mute(id, muted)
+                .map_err(|e| e.to_string()),
+            Target::Plugin {
+                plugin_id,
+                assignment_id,
+            } => {
+                // Plugins only know "press mute"; press it when the state has to change.
+                if self.muted_of(t) != muted
+                    && let Some(p) = self.plugin_mut(plugin_id)
+                {
+                    p.press(assignment_id, ButtonKind::Mute);
+                }
+                Ok(())
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// Carry out a command from the mapping engine or the screen.
+    pub(super) fn apply(&mut self, cmd: Command) {
+        let mut errors: Vec<String> = Vec::new();
+        crate::log_trace!("Command: {cmd:?}");
+        match cmd {
+            Command::SetVolume {
+                group,
+                target,
+                volume,
+            } => {
+                // The fader and the gain are separate: the fader keeps its own position, and the
+                // volume that is sent is the fader's position times the gain.
+                self.remember_fader(group, volume);
+                let volume = (volume * self.gain_of(group)).clamp(0.0, 1.0);
+                for leaf in self.leaves(&target) {
+                    errors.extend(self.set_leaf_volume(&leaf, volume).err());
+                }
+            }
+            Command::ToggleMute { target, .. } => {
+                // One press mutes everything, or unmutes everything if it was all muted.
+                let muted = !self.muted_of(&target);
+                for leaf in self.leaves(&target) {
+                    errors.extend(self.set_leaf_mute(&leaf, muted).err());
+                }
+            }
+            Command::ToggleAssign { group } => {
+                if self.is_locked(group) {
+                    self.notify(
+                        "This channel is locked; unlock it to change what it controls".into(),
+                    );
+                } else if *self.engine.target(group) != Target::Unassigned {
+                    self.engine.set_target(group, Target::Unassigned);
+                    self.save_targets();
+                } else if let Some(id) = self
+                    .focused
+                    .clone()
+                    .filter(|id| self.sessions.iter().any(|s| s.id == *id))
+                {
+                    // Assign the application whose window has the focus.
+                    self.engine.set_target(group, Target::Session(id));
+                    self.save_targets();
+                } else {
+                    self.notify("No focused application with audio was found to assign".into());
+                }
+            }
+            Command::Run { target, .. } => {
+                for leaf in self.leaves(&target) {
+                    match &leaf {
+                        Target::Device(id) => {
+                            errors.extend(
+                                self.audio
+                                    .set_default_device(id)
+                                    .map_err(|e| e.to_string())
+                                    .err(),
+                            );
+                        }
+                        Target::Plugin {
+                            plugin_id,
+                            assignment_id,
+                        } => {
+                            if let Some(p) = self.plugin_mut(plugin_id) {
+                                p.press(assignment_id, ButtonKind::Run);
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            Command::Generic { control } => {
+                if let Some(base) = self.button_key(control)
+                    && self.active_gestures(&base).is_empty()
+                {
+                    // Everything the button is set to do, top to bottom.
+                    for (row, action) in self.button_actions(&base).into_iter().enumerate() {
+                        self.perform_keyed(&action, &format!("{base}#{row}"));
+                    }
+                }
+            }
+            Command::GenericEdge { control, down } => self.on_generic_edge(control, down),
+        }
+        if let Some(e) = errors.into_iter().next() {
+            crate::log_warn!("Audio: {e}");
+            self.last_error = Some((e.clone(), Instant::now()));
+            self.notify(e);
+        }
+    }
+
+    /// Remember what each channel of this profile controls.
+    pub(super) fn save_targets(&mut self) {
+        let id = self.engine.profile().id.clone();
+        let targets: Vec<String> = (0..self.engine.profile().groups.len())
+            .map(|g| encode(self.engine.target(g)))
+            .collect();
+        self.store.update(|p| {
+            p.mixer.targets.insert(id, targets);
+        });
+    }
+
+    /// Push the real state of every group's target into the engine, then send changed LED/motor feedback.
+    pub(super) fn sync_engine(&mut self) {
+        for g in 0..self.engine.profile().groups.len() {
+            let target = self.engine.target(g).clone();
+            let gain = self.gain_of(g);
+            // (volume, muted, running, left/right level) of each member that exists right now.
+            let live: Vec<(f32, bool, bool, [f32; 2])> = self
+                .leaves(&target)
+                .iter()
+                .filter_map(|l| match l {
+                    Target::Session(id) => self
+                        .sessions
+                        .iter()
+                        .find(|s| s.id == *id)
+                        .map(|s| (s.volume, s.muted, true, s.peaks)),
+                    Target::Device(id) => self.devices.iter().find(|d| d.id == *id).map(|d| {
+                        (
+                            d.volume,
+                            d.muted,
+                            d.is_default,
+                            self.device_peaks.get(&d.id).copied().unwrap_or([0.0; 2]),
+                        )
+                    }),
+                    Target::Plugin {
+                        plugin_id,
+                        assignment_id,
+                    } => self
+                        .plugins
+                        .iter()
+                        .find(|p| p.id() == plugin_id)
+                        .and_then(|p| p.assignments.get(assignment_id))
+                        .map(|a| (a.volume, a.muted, a.running, [a.meter; 2])),
+                    _ => None,
+                })
+                .collect();
+            let active = !live.is_empty();
+            // The fader keeps its own position. Only when the real volume was changed from outside
+            // (Windows, another program) does it follow, and then it is that volume divided by the gain.
+            if self.fader_pos.len() <= g {
+                self.fader_pos.resize(g + 1, None);
+                self.fader_set_at.resize(g + 1, None);
+            }
+            let settling =
+                self.fader_set_at[g].is_some_and(|t| t.elapsed() < Duration::from_millis(500));
+            let actual = live.first().map(|l| l.0);
+            let v = match (actual, self.fader_pos[g]) {
+                (None, _) => 0.0,
+                (Some(a), Some(pos)) if settling || (a - pos * gain).abs() < 0.02 => pos,
+                (Some(a), _) => {
+                    let pos = (a / gain).clamp(0.0, 1.0);
+                    self.fader_pos[g] = Some(pos);
+                    pos
+                }
+            };
+            let m = active && live.iter().all(|l| l.1);
+            let r = live.iter().any(|l| l.2);
+            let levels = live.iter().fold([0.0_f32; 2], |acc, l| {
+                [acc[0].max(l.3[0]), acc[1].max(l.3[1])]
+            });
+            self.engine.set_state(g, v, m, r);
+            self.engine.set_meter(g, levels[0].max(levels[1]));
+            if self.meters.len() <= g {
+                self.meters.resize(g + 1, [0.0; 2]);
+            }
+            self.meters[g] = if m { [0.0; 2] } else { levels };
+            self.engine.set_active(g, active);
+        }
+        // A spare button's LED is lit while it has an action it can carry out.
+        let lit: Vec<(usize, bool)> = self
+            .engine
+            .profile()
+            .generic_buttons()
+            .into_iter()
+            .map(|ci| {
+                (
+                    ci,
+                    self.button_key(ci)
+                        .is_some_and(|k| self.button_has_action(&k)),
+                )
+            })
+            .collect();
+        for (ci, on) in lit {
+            self.engine.set_generic_lit(ci, on);
+        }
+        // Send what the device needs to show. Nothing is recorded as delivered while the port is closed.
+        let wanted = self.engine.feedback();
+        let due = self
+            .feedback
+            .due(&wanted, self.midi_out.is_some(), Instant::now());
+        self.send_scribble();
+        if let Some(out) = self.midi_out.as_mut() {
+            for m in due {
+                if crate::logger::midi_on() {
+                    crate::logger::midi(&format!("OUT  {m:?}"));
+                }
+                if let Err(e) = out.send(m) {
+                    crate::log_warn!("MIDI output lost: {e}");
+                    self.midi_out = None;
+                    self.midi_out_state = ConnState::Failed(String::new(), e.to_string());
+                    self.feedback.invalidate();
+                    self.scribble.invalidate();
+                    break;
+                }
+            }
+        }
+    }
+}
