@@ -1,0 +1,12 @@
+[package]
+name = "mixercraft-midi"
+description = "Live MIDI device I/O (ports, input stream, feedback output) over midir."
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+
+[dependencies]
+midir = "0.10"
+mixercraft-core = { path = "../core" }
+thiserror = { workspace = true }
