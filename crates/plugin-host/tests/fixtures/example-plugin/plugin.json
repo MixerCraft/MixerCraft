@@ -1,0 +1,13 @@
+{
+  "id": "com.mixercraft.fixture",
+  "name": "Fixture",
+  "type": "node",
+  "version": "1.0.0",
+  "author": "tests",
+  "main": "index.js",
+  "settings": {
+    "address": { "label": "Address", "type": "text", "fallback": "ws://localhost:4455" },
+    "status": { "label": "Status", "type": "status", "fallback": "idle" },
+    "reconnect": { "label": "Reconnect", "type": "button" }
+  }
+}
