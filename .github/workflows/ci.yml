@@ -1,0 +1,25 @@
+# Runs the tests. Nothing here runs on its own: start it by hand, or the release workflow calls it.
+name: Tests
+
+on:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install system libraries
+        run: sudo apt-get update && sudo apt-get install -y libasound2-dev
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Update Rust
+        run: rustup update stable && rustup default stable
+      - name: Test
+        run: cargo test --workspace --locked
