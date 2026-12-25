@@ -29,6 +29,8 @@ pub struct UpdatePrefs {
     pub check: bool,
     /// A version the user chose to skip; empty for none.
     pub skipped: String,
+    /// Plugin versions the user chose to skip, by plugin id.
+    pub skipped_plugins: BTreeMap<String, String>,
 }
 
 impl Default for UpdatePrefs {
@@ -36,6 +38,7 @@ impl Default for UpdatePrefs {
         Self {
             check: true,
             skipped: String::new(),
+            skipped_plugins: BTreeMap::new(),
         }
     }
 }
