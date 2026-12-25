@@ -6,6 +6,7 @@
 //! range of 0..16256. Fields MixerCraft does not use (`isTrusted`, extra `delta` direction hints) are
 //! ignored, and anything that cannot be carried over is listed in [`Import::warnings`].
 
+use crate::config::LightDefaults;
 use crate::midi::{MidiAddress, MidiKind};
 use crate::profile::{Button, Control, ControlKind, Fader, Group, Indicator, Profile, Relative};
 use indexmap::IndexMap;
@@ -34,6 +35,9 @@ struct RawProfile {
     output: Option<String>,
     #[serde(default)]
     preset: bool,
+    /// MixerCraft's own addition; MIDI Mixer ignores it.
+    #[serde(rename = "mixercraftLights", default)]
+    lights: LightDefaults,
     #[serde(default)]
     controls: IndexMap<String, RawControl>,
     #[serde(default)]
@@ -240,6 +244,7 @@ pub fn import(json: &str) -> Result<Import, ImportError> {
             preset: raw.preset,
             controls,
             groups,
+            lights: raw.lights,
         },
         warnings,
     })
@@ -313,6 +318,9 @@ pub fn export(profile: &Profile) -> String {
     root.insert("preset".into(), json!(profile.preset));
     root.insert("controls".into(), Value::Object(controls));
     root.insert("groups".into(), Value::Object(groups));
+    if profile.lights != LightDefaults::default() {
+        root.insert("mixercraftLights".into(), json!(profile.lights));
+    }
     serde_json::to_string_pretty(&Value::Object(root)).expect("a JSON value always serialises")
 }
 
