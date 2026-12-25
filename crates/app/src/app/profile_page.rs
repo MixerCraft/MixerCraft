@@ -1,7 +1,9 @@
 //! Editing, saving, importing and switching profiles, and the Profiles page.
 
+use super::control_config::{feed_row, group_box};
 use super::*;
 use crate::widgets;
+use mixercraft_core::LightMode;
 
 /// A profile being looked at and edited without being loaded.
 pub(super) struct View {
@@ -818,90 +820,73 @@ impl MixerCraft {
         });
     }
 
-    /// The Lights tab: the lights each channel uses when its settings say "Profile default".
+    /// The Lights tab: what "Profile default" means in the settings of this profile's channels and
+    /// buttons. (Which LEDs belong to each channel is chosen on the Groups tab.)
     pub(super) fn lights_tab(&mut self, ui: &mut egui::Ui) {
         let profile = self.shown().clone();
         let pal = self.style.palette.clone();
-        let rings: Vec<(String, String)> = profile
-            .controls
-            .iter()
-            .filter(|c| matches!(c.kind, ControlKind::Indicator(_)))
-            .map(|c| (c.id.clone(), c.name.clone()))
-            .collect();
-        // A button with "automatic indicator" can light itself.
-        let mut lights = rings.clone();
-        lights.extend(
-            profile
-                .controls
-                .iter()
-                .filter(|c| matches!(&c.kind, ControlKind::Button(b) if b.auto_indicator))
-                .map(|c| (c.id.clone(), format!("{} (auto)", c.name))),
-        );
+        let mut lights = profile.lights;
         ui.vertical(|ui| {
+            ui.set_width(ui.available_width().min(620.0));
             widgets::info(
                 ui,
                 &pal,
-                "These are the “Profile default” lights in a channel’s settings.",
+                "These are used wherever a channel or button says “Profile default”.",
             );
             ui.add_space(8.0);
-            if profile.groups.is_empty() {
-                ui.label(RichText::new("No groups yet. Add some on the Groups tab.").weak());
-                return;
-            }
-            if lights.is_empty() {
-                ui.label(RichText::new("This profile has no lights. Add an indicator, or a button with an automatic indicator, on the Controls tab.").weak());
-                return;
-            }
-            egui::Grid::new("light_defaults")
-                .num_columns(6)
-                .striped(true)
-                .spacing([16.0, 10.0])
-                .show(ui, |ui| {
-                    for title in [
-                        "Channel",
-                        "Volume lights",
-                        "Level meter",
-                        "Mute light",
-                        "Assign light",
-                        "Run light",
-                    ] {
-                        ui.strong(title);
-                    }
-                    ui.end_row();
-                    for (at, original) in profile.groups.iter().enumerate() {
-                        let mut g = original.clone();
-                        ui.label(&g.name);
-                        let mut changed = false;
-                        ui.push_id(at, |ui| {
-                            changed |=
-                                multi_select(ui, "vol", &rings, &mut g.volume_indicators);
-                        });
-                        ui.push_id(at, |ui| {
-                            changed |=
-                                multi_select(ui, "meter", &rings, &mut g.meter_indicators);
-                        });
-                        ui.push_id(at, |ui| {
-                            changed |=
-                                multi_select(ui, "mute", &lights, &mut g.mute_indicators);
-                        });
-                        ui.push_id(at, |ui| {
-                            changed |=
-                                multi_select(ui, "assign", &lights, &mut g.assign_indicators);
-                        });
-                        ui.push_id(at, |ui| {
-                            changed |= multi_select(ui, "run", &lights, &mut g.run_indicators);
-                        });
-                        ui.end_row();
-                        if changed {
-                            self.edit_shown(|p| {
-                                if let Some(slot) = p.groups.get_mut(at) {
-                                    *slot = g;
-                                }
-                            });
-                        }
-                    }
-                });
+            group_box(ui, &pal, "Lights, rings and meters", |ui| {
+                feed_row(
+                    ui,
+                    "Volume lights (rings, LED bars)",
+                    &mut lights.volume,
+                    &pal,
+                    "Standard (the volume)",
+                );
+                feed_row(
+                    ui,
+                    "Level lights (meters)",
+                    &mut lights.meter,
+                    &pal,
+                    "Standard (the audio level)",
+                );
+            });
+            ui.add_space(6.0);
+            group_box(ui, &pal, "Button lights", |ui| {
+                light_row(
+                    ui,
+                    &pal,
+                    "Mute buttons",
+                    &mut lights.mute,
+                    "lit while muted",
+                );
+                light_row(
+                    ui,
+                    &pal,
+                    "Assign buttons",
+                    &mut lights.assign,
+                    "lit while assigned",
+                );
+                if profile.groups.iter().any(|g| !g.run.is_empty()) {
+                    light_row(
+                        ui,
+                        &pal,
+                        "Run buttons",
+                        &mut lights.run,
+                        "lit while running",
+                    );
+                }
+                light_row(
+                    ui,
+                    &pal,
+                    "Other buttons",
+                    &mut lights.other,
+                    "lit while it has an action",
+                );
+            });
         });
+        if lights != profile.lights {
+            self.edit_shown(|p| p.lights = lights);
+        }
     }
 
     /// The Controls tab: every control and the MIDI message it uses.
@@ -1187,4 +1172,35 @@ impl MixerCraft {
             self.confirm_delete = None;
         }
     }
+}
+
+/// One "when is this light on" row of the Lights tab. `standard` says what the first choice does.
+fn light_row(
+    ui: &mut egui::Ui,
+    pal: &crate::style::Palette,
+    label: &str,
+    mode: &mut LightMode,
+    standard: &str,
+) {
+    let name = |m: LightMode| {
+        if m == LightMode::Default {
+            format!("Standard ({standard})")
+        } else {
+            m.label().to_string()
+        }
+    };
+    ui.label(label);
+    egui::ComboBox::from_id_salt(("profile_light", label))
+        .icon(crate::widgets::chevron)
+        .width(280.0)
+        .selected_text(name(*mode))
+        .show_ui(ui, |ui| {
+            for m in LightMode::ALL {
+                ui.selectable_value(mode, m, name(m));
+            }
+        });
+    if *mode != LightMode::Default {
+        ui.label(RichText::new(mode.help()).small().color(pal.muted));
+    }
+    ui.add_space(4.0);
 }
