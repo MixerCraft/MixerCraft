@@ -37,6 +37,8 @@ the first run (**More info › Run anyway**).
 * Light channels show brightness on the slider, **Temp**, **Hue** and **Sat** knobs, and an on/off bulb.
 * Give gain, temperature, hue or saturation a fader or knob of their own on a profile's **Groups** tab.
 * A channel can control the master volume, the focused app, any app, an input or output device, or a plugin.
+* Each plugin has its own menu, with sub-menus and search, in the channel and button lists.
+* Plugin pages show levels as mixer strips, with meters and mute for audio, and knobs and a bulb for lights.
 * Tick several targets to drive them all from one fader.
 * Name channels, with suggestions you accept with Tab.
 * Choosing a device also makes it the Windows default.
@@ -147,8 +149,8 @@ Included and ready to set up.
 sensitivity, automatic gain control, echo cancellation, noise reduction, high packet priority (QoS) and silence
 warning.
 
-**Its own screen** in MixerCraft: connection status and reconnect, live toggles and sliders, and a volume and mute
-for everyone in the channel.
+**Its own screen** in MixerCraft: connection status and reconnect, live toggles, and mixer strips for your own
+levels and for everyone in the channel.
 
 **Setup**
 
