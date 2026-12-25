@@ -48,6 +48,17 @@ Every element is `{ type, ... }`. The builders in `ui` make them; plain objects 
 
 Common options on any element: `id`, `label`, `labelWidth`, `enabled` (false greys it out), `tooltip`.
 
+## A number on a button
+
+A button type can ask for a number, typed on the **Buttons** page next to the action. MIDI Mixer has no such
+thing, so keep a `pressed` handler too.
+
+```js
+const { buttonAmount } = require('mixercraft-plugin');
+new ButtonType('louder', { name: 'Louder' }).on('pressed', () => step(10));
+buttonAmount('louder', { label: 'By', suffix: ' %', min: 1, max: 100, default: 10 }, (n) => step(n));
+```
+
 ## Limits
 
 Pages are checked before they are drawn: at most 12 levels deep, 3000 elements and 4000 characters per text, and
