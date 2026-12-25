@@ -33,6 +33,16 @@ fn main() -> eframe::Result {
     let paths = mixercraft_core::paths::Paths::discover();
     diag::init(&paths.logs);
     update::clean_up();
+    // Before anything writes to Settings: a new installation is told apart from an old one.
+    if let Some(folder) = std::env::current_exe()
+        .ok()
+        .as_deref()
+        .and_then(|e| e.parent())
+    {
+        for problem in mixercraft_core::defaults::deliver(&folder.join("Defaults"), &paths) {
+            diag::step(&format!("could not copy a default: {problem}"));
+        }
+    }
     // wgpu would otherwise also try Vulkan, whose implicit layers (overlays from OBS, Discord, Steam,
     // GPU vendors...) are a known source of startup crashes. DX12 is always present on Windows 10+.
     // Set WGPU_BACKEND yourself (vulkan, gl, dx12) to override.
