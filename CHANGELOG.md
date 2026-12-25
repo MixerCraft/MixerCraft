@@ -5,6 +5,9 @@
 * A plugin now always receives the position a knob or fader stops at.
 * A plugin button can take a number that you type on the button, such as how far to change a light.
 * On/off settings on plugin screens are switches.
+* MixerCraft looks for newer versions of your plugins when it starts and offers to install them.
+* New **Check for updates** button on the Plugins page.
+* Updating a plugin that is running stops it first, then starts it again.
 
 ## 0.5.1
 
