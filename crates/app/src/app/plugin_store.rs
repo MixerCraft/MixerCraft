@@ -282,6 +282,26 @@ impl MixerCraft {
         }
     }
 
+    /// The texture for a plugin's store icon, made the first time it is shown.
+    fn plugin_icon(&mut self, ctx: &egui::Context, p: &PluginInfo) -> Option<egui::TextureHandle> {
+        let data = p.icon.as_deref()?;
+        let icons = &mut self.store_ui.plugins.icons;
+        if icons
+            .get(&p.id)
+            .is_none_or(|(made_from, _)| made_from != data)
+        {
+            let texture = pi::icon_pixels(data).map(|(size, rgba)| {
+                ctx.load_texture(
+                    format!("plugin-icon-{}", p.id),
+                    egui::ColorImage::from_rgba_unmultiplied(size, &rgba),
+                    egui::TextureOptions::LINEAR,
+                )
+            });
+            icons.insert(p.id.clone(), (data.to_string(), texture));
+        }
+        icons.get(&p.id).and_then(|(_, t)| t.clone())
+    }
+
     /// One plugin in the store.
     fn plugin_card(
         &mut self,
@@ -315,27 +335,34 @@ impl MixerCraft {
                 // this the bottom part would be laid out beside the top.
                 ui.vertical(|ui| {
                     ui.vertical(|ui| {
+                        let icon = self.plugin_icon(ui.ctx(), p);
                         ui.horizontal(|ui| {
-                            // A tile with the plugin's initial, in the accent colour.
+                            // The plugin's icon; without one, a tile with its initial.
                             let (rect, _) = ui
                                 .allocate_exact_size(egui::vec2(44.0, 44.0), egui::Sense::hover());
-                            ui.painter().rect_filled(
-                                rect,
-                                f32::from(pal.radius) + 2.0,
-                                pal.accent.gamma_multiply(0.25),
-                            );
-                            ui.painter().text(
-                                rect.center(),
-                                egui::Align2::CENTER_CENTER,
-                                p.name
-                                    .chars()
-                                    .next()
-                                    .unwrap_or('?')
-                                    .to_uppercase()
-                                    .to_string(),
-                                egui::FontId::proportional(22.0),
-                                pal.accent_text,
-                            );
+                            if let Some(t) = &icon {
+                                let fit = t.size_vec2() * (44.0 / t.size_vec2().max_elem());
+                                egui::Image::new((t.id(), fit))
+                                    .paint_at(ui, egui::Rect::from_center_size(rect.center(), fit));
+                            } else {
+                                ui.painter().rect_filled(
+                                    rect,
+                                    f32::from(pal.radius) + 2.0,
+                                    pal.accent.gamma_multiply(0.25),
+                                );
+                                ui.painter().text(
+                                    rect.center(),
+                                    egui::Align2::CENTER_CENTER,
+                                    p.name
+                                        .chars()
+                                        .next()
+                                        .unwrap_or('?')
+                                        .to_uppercase()
+                                        .to_string(),
+                                    egui::FontId::proportional(22.0),
+                                    pal.accent_text,
+                                );
+                            }
                             ui.vertical(|ui| {
                                 ui.add(
                                     egui::Label::new(RichText::new(&p.name).strong().size(16.0))
