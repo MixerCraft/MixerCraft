@@ -8,6 +8,9 @@ use crate::tray::{self, Tray};
 /// How long the display takes to fade out at the end.
 const OSD_FADE: Duration = Duration::from_millis(350);
 
+/// How long after start a hidden or minimised window is kept that way.
+pub(super) const START_SETTLE: Duration = Duration::from_millis(1500);
+
 /// Add MixerCraft to (or remove it from) the apps Windows starts at sign-in. Done with the `reg` tool
 /// on the current user's Run key, so it needs no permissions. The path is written again each time
 /// MixerCraft starts with this on, so moving the (portable) folder doesn't break it.
@@ -42,9 +45,6 @@ pub(super) fn set_autostart(on: bool) {
 impl MixerCraft {
     /// Per-frame: the tray icon and its menu, and what closing or minimising does.
     pub(super) fn window_policy(&mut self, ctx: &egui::Context) {
-        if std::mem::take(&mut self.start_minimize) {
-            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
-        }
         let g = self.store.get().general.clone();
         let wanted = g.tray_on_close || g.tray_on_minimize;
         if wanted && self.tray.is_none() && self.tray_error.is_none() {
@@ -63,6 +63,14 @@ impl MixerCraft {
                 self.show_window(ctx);
             }
         }
+        // A tray that can't be made (Windows may not be ready for one this early) must not leave
+        // the window hidden with no way to get it back.
+        if self.hidden && self.tray.is_none() && self.tray_error.is_some() {
+            self.hidden = false;
+            self.start_minimize = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        }
+        self.settle_start(ctx);
         let events = self.tray.as_ref().map(Tray::poll).unwrap_or_default();
         for ev in events {
             match ev {
@@ -92,6 +100,26 @@ impl MixerCraft {
         }
     }
 
+    /// Keep a window that starts hidden or minimised that way. The window library shows the window
+    /// itself once the first frame has been drawn, whatever it was asked for when created, so it has
+    /// to be told again afterwards.
+    fn settle_start(&mut self, ctx: &egui::Context) {
+        let Some(until) = self.start_settling else {
+            return;
+        };
+        if Instant::now() >= until {
+            self.start_settling = None;
+            self.start_minimize = false;
+            return;
+        }
+        if self.hidden {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Visible(false));
+        } else if self.start_minimize {
+            ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(true));
+        }
+        ctx.request_repaint_after(Duration::from_millis(50));
+    }
+
     /// Hide the window, leaving the tray icon.
     fn hide_to_tray(&mut self, ctx: &egui::Context) {
         self.hidden = true;
@@ -101,6 +129,7 @@ impl MixerCraft {
     /// Bring the window back from the tray.
     pub(super) fn show_window(&mut self, ctx: &egui::Context) {
         self.hidden = false;
+        self.start_settling = None;
         // The "minimised" flag lags a frame behind; don't hide again because of it.
         self.ignore_minimize_until = Instant::now() + Duration::from_millis(800);
         ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
