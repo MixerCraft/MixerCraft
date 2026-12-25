@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.7
+
+* MixerCraft no longer runs other Windows tools to set **Start with Windows** or to open web links, which
+  antivirus programs can mistake for harmful behaviour.
+* MixerCraft.exe carries more details about itself in its file properties.
+
 ## 0.5.6
 
 * A channel that controls a light has a centred slider, no meter or gain, and **Temp**, **Hue** and **Sat** knobs.

@@ -508,12 +508,25 @@ pub fn open_url(url: &str) {
     crate::log_debug!("Opening {url} in the browser");
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        // rundll32 passes the address straight to the default browser without a shell parsing it.
-        let _ = std::process::Command::new("rundll32")
-            .args(["url.dll,FileProtocolHandler", url])
-            .creation_flags(0x0800_0000) // CREATE_NO_WINDOW
-            .spawn();
+        use windows::Win32::UI::Shell::ShellExecuteW;
+        use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+        use windows::core::{HSTRING, PCWSTR, w};
+        // Windows passes the address to the default browser; no other program is started.
+        // SAFETY: both strings are NUL-terminated and outlive the call.
+        let result = unsafe {
+            ShellExecuteW(
+                None,
+                w!("open"),
+                &HSTRING::from(url),
+                PCWSTR::null(),
+                PCWSTR::null(),
+                SW_SHOWNORMAL,
+            )
+        };
+        // ShellExecute reports success with a value greater than 32.
+        if result.0 as isize <= 32 {
+            crate::log_warn!("Could not open {url} (Windows error {})", result.0 as isize);
+        }
     }
     #[cfg(target_os = "linux")]
     {

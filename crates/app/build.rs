@@ -50,6 +50,10 @@ fn embed_exe_resources(manifest: &Path) {
     res.set_icon(&manifest.join("icon/MixerCraft.ico").to_string_lossy());
     res.set("ProductName", "MixerCraft");
     res.set("FileDescription", "MixerCraft");
+    res.set("CompanyName", "MixerCraft");
+    res.set("InternalName", "MixerCraft");
+    res.set("OriginalFilename", "MixerCraft.exe");
+    res.set("Comments", "https://github.com/MixerCraft/MixerCraft");
     if let Err(e) = res.compile() {
         println!("cargo:warning=could not embed the program icon: {e}");
     }

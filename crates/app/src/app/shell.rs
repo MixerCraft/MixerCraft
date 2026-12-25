@@ -17,29 +17,82 @@ pub(super) const START_SETTLE: Duration = Duration::from_millis(1500);
 pub(super) fn set_autostart(on: bool) {
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        const KEY: &str = r"HKCU\Software\Microsoft\Windows\CurrentVersion\Run";
-        let mut cmd = std::process::Command::new("reg");
-        if on {
-            let Ok(exe) = std::env::current_exe() else {
-                return;
-            };
-            cmd.args(["add", KEY, "/v", "MixerCraft", "/t", "REG_SZ", "/d"])
-                .arg(format!("\"{}\"", exe.display()))
-                .arg("/f");
-        } else {
-            cmd.args(["delete", KEY, "/v", "MixerCraft", "/f"]);
-        }
-        match cmd.creation_flags(0x0800_0000).output() {
-            Ok(o) if o.status.success() => {
+        match write_run_value(on) {
+            Ok(true) => {
                 crate::log_info!("Start with Windows: {}", if on { "on" } else { "off" })
             }
-            Ok(o) => crate::log_debug!("Start with Windows: reg said {:?}", o.status.code()),
+            Ok(false) => {}
             Err(e) => crate::log_warn!("Could not change Start with Windows: {e}"),
         }
     }
     #[cfg(not(windows))]
     let _ = on;
+}
+
+/// Write or remove MixerCraft's value under the current user's Run key. Returns whether anything
+/// had to change.
+#[cfg(windows)]
+fn write_run_value(on: bool) -> Result<bool, String> {
+    use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_SUCCESS};
+    use windows::Win32::System::Registry::{
+        HKEY_CURRENT_USER, REG_SZ, RRF_RT_REG_SZ, RegDeleteKeyValueW, RegGetValueW, RegSetKeyValueW,
+    };
+    use windows::core::{PCWSTR, w};
+
+    const KEY: PCWSTR = w!(r"Software\Microsoft\Windows\CurrentVersion\Run");
+    const NAME: PCWSTR = w!("MixerCraft");
+
+    if !on {
+        // SAFETY: the key and value names are constant, NUL-terminated strings.
+        let result = unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, KEY, NAME) };
+        return match result {
+            ERROR_SUCCESS => Ok(true),
+            ERROR_FILE_NOT_FOUND => Ok(false),
+            other => Err(format!("Windows error {}", other.0)),
+        };
+    }
+
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let value: Vec<u16> = format!("\"{}\"", exe.display())
+        .encode_utf16()
+        .chain([0])
+        .collect();
+
+    // Leave the registry alone when it already says this.
+    let mut current = vec![0u16; value.len()];
+    let mut size = (current.len() * 2) as u32;
+    // SAFETY: `size` is the length of `current` in bytes, so Windows cannot write past it.
+    let read = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            KEY,
+            NAME,
+            RRF_RT_REG_SZ,
+            None,
+            Some(current.as_mut_ptr().cast()),
+            Some(&mut size),
+        )
+    };
+    if read == ERROR_SUCCESS && current == value {
+        return Ok(false);
+    }
+
+    // SAFETY: `value` is NUL-terminated and the size passed is its length in bytes.
+    let result = unsafe {
+        RegSetKeyValueW(
+            HKEY_CURRENT_USER,
+            KEY,
+            NAME,
+            REG_SZ.0,
+            Some(value.as_ptr().cast()),
+            (value.len() * 2) as u32,
+        )
+    };
+    if result == ERROR_SUCCESS {
+        Ok(true)
+    } else {
+        Err(format!("Windows error {}", result.0))
+    }
 }
 
 impl MixerCraft {
