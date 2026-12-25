@@ -525,8 +525,10 @@ impl MixerCraft {
                             }
                         }
                         Err(e) => {
-                            self.toast =
-                                Some((format!("Could not delete the theme: {e}"), Instant::now()))
+                            self.toast = Some((
+                                crate::problem::report("Couldn't delete the theme", e),
+                                Instant::now(),
+                            ))
                         }
                     }
                     self.confirm_theme_delete = None;
@@ -554,7 +556,7 @@ impl MixerCraft {
                             a.follow_suite = false;
                             self.new_theme_name.clear();
                         }
-                        Err(e) => self.toast = Some((format!("Could not create the theme: {e}"), Instant::now())),
+                        Err(e) => self.toast = Some((crate::problem::report("Couldn't create the theme", e), Instant::now())),
                     }
                 }
             });
@@ -589,7 +591,7 @@ impl MixerCraft {
                     ("no port selected".to_string(), pal.warn)
                 }
                 ConnState::NoDevice(w) => (format!("“{w}” not found"), pal.warn),
-                ConnState::Failed(n, e) => (format!("“{n}” could not be opened: {e}"), pal.bad),
+                ConnState::Failed(n, _) => (format!("Couldn't open “{n}”"), pal.bad),
             };
             ui.horizontal(|ui| {
                 ui.label(what);
@@ -615,8 +617,8 @@ impl MixerCraft {
                 .small()
                 .color(pal.muted),
         );
-        if let Some(e) = &self.scan_error {
-            ui.label(RichText::new(format!("MIDI scan error: {e}")).color(pal.bad));
+        if self.scan_error.is_some() {
+            ui.label(RichText::new("Couldn't list the MIDI ports").color(pal.bad));
         }
         ui.add_space(2.0);
         ui.horizontal(|ui| {
@@ -641,7 +643,7 @@ impl MixerCraft {
                 };
                 let rt = |r: &Result<Vec<String>, String>| match r {
                     Ok(v) => join(v),
-                    Err(e) => format!("unavailable ({e})"),
+                    Err(_) => "unavailable".to_string(),
                 };
                 ui.label(
                     RichText::new(format!(

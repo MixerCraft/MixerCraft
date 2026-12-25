@@ -171,7 +171,7 @@ impl KeyCombo {
                 "win" | "windows" | "super" | "meta" | "cmd" => combo.win = true,
                 "plus" => main = Some(0xBB),
                 other => {
-                    let vk = vk_for(other).ok_or_else(|| format!("unknown key “{part}”"))?;
+                    let vk = vk_for(other).ok_or_else(|| format!("Unknown key “{part}”"))?;
                     if main.replace(vk).is_some() {
                         return Err(
                             "only one key besides the modifiers (Ctrl, Shift, Alt, Win)".into()
@@ -184,7 +184,7 @@ impl KeyCombo {
             Some(vk) => vk,
             // Modifiers alone ("shift", "ctrl+alt") are a valid thing to press.
             None if combo.ctrl || combo.shift || combo.alt || combo.win => 0,
-            None => return Err("no key given (for example ctrl+shift+m)".to_string()),
+            None => return Err("No key given (for example ctrl+shift+m)".to_string()),
         };
         Ok(combo)
     }
@@ -292,8 +292,8 @@ mod tests {
 
     #[test]
     fn rejects_bad_input_with_a_useful_message() {
-        assert!(KeyCombo::parse("").unwrap_err().contains("no key"));
-        assert!(KeyCombo::parse("+").unwrap_err().contains("no key"));
+        assert!(KeyCombo::parse("").unwrap_err().contains("No key"));
+        assert!(KeyCombo::parse("+").unwrap_err().contains("No key"));
         assert!(
             KeyCombo::parse("ctrl+banana")
                 .unwrap_err()

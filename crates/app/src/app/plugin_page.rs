@@ -27,11 +27,8 @@ impl MixerCraft {
         self.plugins = found;
         self.plugin_sel = self.plugin_sel.min(self.plugins.len().saturating_sub(1));
         crate::log_info!("Found {} plugin(s)", self.plugins.len());
-        for e in &errors {
-            crate::log_warn!("Skipped a broken plugin: {e}");
-        }
         if let Some(e) = errors.first() {
-            self.notify(format!("Skipped a broken plugin: {e}"));
+            self.notify(crate::problem::report("Skipped a broken plugin", e));
         }
     }
 
@@ -79,7 +76,7 @@ impl MixerCraft {
                     copied += 1;
                     crate::log_info!("Copied the plugin {} from MIDI Mixer", p.name);
                 }
-                Err(e) => crate::log_warn!("Could not copy the plugin {}: {e}", p.name),
+                Err(e) => crate::log_warn!("Couldn't copy the plugin {}. Details: {e}", p.name),
             }
         }
         self.notify(if copied == 0 {
@@ -215,8 +212,10 @@ impl MixerCraft {
             return self.notify(format!("“{name}” is not in the Plugins folder"));
         }
         if let Err(e) = std::fs::remove_dir_all(&dir) {
-            crate::log_warn!("Could not delete {}: {e}", dir.display());
-            return self.notify(format!("Could not delete “{name}”: {e}"));
+            return self.notify(crate::problem::report(
+                &format!("Couldn't delete “{name}”"),
+                e,
+            ));
         }
         crate::log_info!("Deleted the plugin {id}");
         self.set_plugin_enabled(id, false);
@@ -291,7 +290,7 @@ impl MixerCraft {
                 self.notify(format!("Installed plugin {}", p.manifest.name));
                 self.reload_plugins();
             }
-            Err(e) => self.notify(format!("Could not install plugin: {e}")),
+            Err(e) => self.notify(crate::problem::report("Couldn't install plugin", e)),
         }
     }
 
@@ -331,9 +330,8 @@ impl MixerCraft {
             ui.heading(&name);
             match &state {
                 RunState::Running => badge(ui, "LOADED", Color32::from_rgb(30, 150, 100)),
-                RunState::Failed(e) => {
-                    badge(ui, &format!("FAILED: {e}"), Color32::from_rgb(200, 70, 60))
-                }
+                // The reason is in the plugin's log.
+                RunState::Failed(_) => badge(ui, "FAILED", Color32::from_rgb(200, 70, 60)),
                 RunState::Stopped => badge(ui, "STOPPED", Color32::from_gray(110)),
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

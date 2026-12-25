@@ -67,7 +67,7 @@ impl ProfileStore {
                 .and_then(|t| mmprofile::import(&t).map_err(|e| e.to_string()))
             {
                 Ok(i) => out.push(i.profile),
-                Err(e) => problems.push(format!("{name}: {e}")),
+                Err(e) => problems.push(format!("{name} (details: {e})")),
             }
         }
         out.sort_by_key(|p| p.name.to_lowercase());
@@ -105,8 +105,8 @@ impl ProfileStore {
     /// Read a MIDI Mixer profile file into a new profile saved in the folder.
     /// Returns the profile and how many things could not be imported.
     pub fn import_file(&self, path: &Path) -> Result<(Profile, usize), String> {
-        let text =
-            std::fs::read_to_string(path).map_err(|e| format!("could not read the file: {e}"))?;
+        let text = std::fs::read_to_string(path)
+            .map_err(|e| format!("Couldn't read the file (details: {e})"))?;
         let i = mmprofile::import(&text).map_err(|e| e.to_string())?;
         let mut p = i.profile;
         p.preset = false; // an imported profile is your own, whatever the file says

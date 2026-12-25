@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.8
+
+* Error messages are in plain words, such as **Couldn't reach GitHub**. The technical details are in the log.
+* The version number is in the bottom-right corner.
+
 ## 0.5.7
 
 * MixerCraft no longer runs other Windows tools to set **Start with Windows** or to open web links, which

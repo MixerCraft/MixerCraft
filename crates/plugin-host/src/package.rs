@@ -19,19 +19,19 @@ const MAX_FILES: usize = 40_000;
 /// Why a package could not be installed.
 #[derive(Debug, thiserror::Error)]
 pub enum InstallError {
-    #[error("could not read the package: {0}")]
+    #[error("Couldn't read the package (details: {0})")]
     Io(#[from] std::io::Error),
-    #[error("the package has no `plugin.json`, so it is not a MIDI Mixer or MixerCraft plugin")]
+    #[error("The package has no `plugin.json`, so it is not a MIDI Mixer or MixerCraft plugin")]
     NoManifest,
     #[error(transparent)]
     Invalid(#[from] DiscoverError),
-    #[error("plugin id `{0}` cannot be used as a folder name")]
+    #[error("The plugin's id can't be used as a folder name (details: {0})")]
     BadId(String),
-    #[error("the package is damaged or is neither a .mc (zip) nor a .midiMixerPlugin: {0}")]
+    #[error("The package is damaged, or isn't a plugin (details: {0})")]
     Format(String),
-    #[error("the package is far larger than a plugin should be")]
+    #[error("The package is far larger than a plugin should be")]
     TooBig,
-    #[error("this plugin needs MixerCraft {0} or newer")]
+    #[error("This plugin needs MixerCraft {0} or newer")]
     TooOld(String),
 }
 
@@ -215,7 +215,7 @@ fn tempdir_in(parent: &Path) -> std::io::Result<std::path::PathBuf> {
             return Ok(p);
         }
     }
-    Err(std::io::Error::other("could not create a staging folder"))
+    Err(std::io::Error::other("Couldn't create a temporary folder"))
 }
 
 #[cfg(test)]

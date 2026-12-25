@@ -75,7 +75,7 @@ impl SoundEditor {
                 self.seconds = sound.seconds();
                 self.wave = sound.waveform(400);
             }
-            Err(e) => self.error = Some(e),
+            Err(e) => self.error = Some(crate::problem::plain(e)),
         }
     }
 }

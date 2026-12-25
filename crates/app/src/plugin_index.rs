@@ -123,13 +123,13 @@ pub fn safe_package_path(path: &str) -> bool {
 /// Read the store's index file.
 pub fn parse_index(bytes: &[u8]) -> Result<Vec<PluginInfo>, String> {
     let index: Index = serde_json::from_slice(bytes)
-        .map_err(|e| format!("the plugin store's index is not valid: {e}"))?;
+        .map_err(|e| crate::problem::report("Couldn't read the plugin store's list", e))?;
     if index.format != INDEX_FORMAT {
-        return Err("that is not a MixerCraft plugin index".into());
+        return Err("That is not a MixerCraft plugin index".into());
     }
     if index.version != 1 {
         return Err(format!(
-            "the plugin store uses index version {}, which this MixerCraft doesn't understand; update MixerCraft",
+            "The plugin store uses index version {}, which this MixerCraft doesn't understand; update MixerCraft",
             index.version
         ));
     }
@@ -159,14 +159,14 @@ pub fn parse_index(bytes: &[u8]) -> Result<Vec<PluginInfo>, String> {
 /// A download must be a sane size and match the hash the index promised.
 pub fn verify(info: &PluginInfo, bytes: &[u8]) -> Result<(), String> {
     if bytes.len() > MAX_PLUGIN_BYTES {
-        return Err("the file is much larger than a plugin should be".into());
+        return Err("The file is much larger than a plugin should be".into());
     }
     let got: String = Sha256::digest(bytes)
         .iter()
         .map(|b| format!("{b:02x}"))
         .collect();
     if !got.eq_ignore_ascii_case(&info.sha256) {
-        return Err("the download doesn't match the store's checksum (try again later)".into());
+        return Err("The download doesn't match the store's checksum (try again later)".into());
     }
     Ok(())
 }

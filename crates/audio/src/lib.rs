@@ -17,11 +17,11 @@ pub use threaded::ThreadedBackend;
 /// Why an audio operation failed.
 #[derive(Debug, thiserror::Error)]
 pub enum AudioError {
-    #[error("no such session or device: {0}")]
+    #[error("That app or device is no longer there (details: {0})")]
     NotFound(String),
-    #[error("not supported on this backend: {0}")]
+    #[error("Windows audio can't do that here (details: {0})")]
     Unsupported(&'static str),
-    #[error("audio system error: {0}")]
+    #[error("Windows audio reported a problem (details: {0})")]
     Os(String),
 }
 

@@ -371,9 +371,9 @@ impl MixerCraft {
             Command::GenericEdge { control, down } => self.on_generic_edge(control, down),
         }
         if let Some(e) = errors.into_iter().next() {
-            crate::log_warn!("Audio: {e}");
-            self.last_error = Some((e.clone(), Instant::now()));
-            self.notify(e);
+            let shown = crate::problem::plain(e);
+            self.last_error = Some((shown.clone(), Instant::now()));
+            self.notify(shown);
         }
     }
 
@@ -490,7 +490,7 @@ impl MixerCraft {
                     crate::logger::midi(&format!("OUT  {m:?}"));
                 }
                 if let Err(e) = out.send(m) {
-                    crate::log_warn!("MIDI output lost: {e}");
+                    crate::log_warn!("Lost the connection to the MIDI output. Details: {e}");
                     self.midi_out = None;
                     self.midi_out_state = ConnState::Failed(String::new(), e.to_string());
                     self.feedback.invalidate();
