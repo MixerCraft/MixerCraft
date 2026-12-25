@@ -37,6 +37,16 @@ impl ButtonKind {
     }
 }
 
+/// The number a plugin's button asks for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AmountSpec {
+    pub label: String,
+    pub suffix: String,
+    pub min: u16,
+    pub max: u16,
+    pub default: u16,
+}
+
 /// The lights a plugin can drive.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum IndicatorKind {
@@ -66,6 +76,11 @@ pub enum PluginEvent {
     ButtonTypeUpdated {
         id: String,
         name: Option<String>,
+    },
+    /// MixerCraft extension: this button takes a number, typed where the button is set up.
+    ButtonAmount {
+        id: String,
+        spec: AmountSpec,
     },
     ButtonIndicator {
         id: String,
@@ -195,6 +210,35 @@ pub fn parse_line(line: &str) -> Result<Incoming, ProtocolError> {
             id: s(0).ok_or(ProtocolError::Shape)?,
             ms: f(1).unwrap_or(50.0).clamp(50.0, 1000.0) as u32,
         },
+        "plugin-setButtonAmount" => {
+            let id = s(0).ok_or(ProtocolError::Shape)?;
+            let o = args.get(1);
+            let text = |k: &str, or: &str| {
+                o.and_then(|o| o.get(k))
+                    .and_then(Value::as_str)
+                    .unwrap_or(or)
+                    .chars()
+                    .take(40)
+                    .collect::<String>()
+            };
+            let number = |k: &str, or: u16| {
+                o.and_then(|o| o.get(k))
+                    .and_then(Value::as_f64)
+                    .map_or(or, |n| n.clamp(0.0, 10_000.0) as u16)
+            };
+            let min = number("min", 1);
+            let max = number("max", 100).max(min);
+            PluginEvent::ButtonAmount {
+                id,
+                spec: AmountSpec {
+                    label: text("label", "Amount"),
+                    suffix: text("suffix", ""),
+                    min,
+                    max,
+                    default: number("default", min).clamp(min, max),
+                },
+            }
+        }
         "plugin-setScreen" => {
             let id = s(0).ok_or(ProtocolError::Shape)?;
             let o = args.get(1);
@@ -280,6 +324,11 @@ pub enum ToPlugin {
     SettingsButton {
         key: String,
     },
+    /// A button that takes a number was pressed.
+    ButtonAmount {
+        id: String,
+        amount: u16,
+    },
     /// The user used a control on a plugin screen. `value` is `true`/`false` for a toggle, a number
     /// for a slider, text for a select or text box, and `null` for a button.
     ScreenEvent {
@@ -303,6 +352,9 @@ impl ToPlugin {
             Self::Volume { id, value } => json!([format!("plugin-onVolume-{id}"), [value]]),
             Self::Press { id, button } => {
                 json!([format!("plugin-onPress-{}-{id}", button.as_str()), []])
+            }
+            Self::ButtonAmount { id, amount } => {
+                json!([format!("plugin-onButtonAmount-{id}"), [amount]])
             }
             Self::SettingsButton { key } => {
                 json!([format!("plugin-onSettingsButtonPress-{key}"), []])
@@ -347,6 +399,28 @@ mod tests {
                 indicator: IndicatorKind::Meter,
                 level: 1.0
             })
+        );
+    }
+
+    #[test]
+    fn buttons_can_ask_for_a_number() {
+        let Incoming::Event(PluginEvent::ButtonAmount { id, spec }) = parse_line(
+            r#"["plugin-setButtonAmount",null,["up",{"label":"By","suffix":"%","min":1,"max":100,"default":500}]]"#,
+        )
+        .unwrap() else {
+            panic!()
+        };
+        assert_eq!(
+            (id.as_str(), spec.default, spec.suffix.as_str()),
+            ("up", 100, "%")
+        );
+        assert_eq!(
+            ToPlugin::ButtonAmount {
+                id: "up".into(),
+                amount: 25
+            }
+            .to_line(),
+            r#"["plugin-onButtonAmount-up",[25]]"#
         );
     }
 
