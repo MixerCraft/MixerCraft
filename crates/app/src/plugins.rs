@@ -31,6 +31,8 @@ pub struct PluginAssignment {
     pub running: bool,
     pub throttle_ms: u32,
     last_sent: Option<Instant>,
+    /// The newest fader position still waiting for the throttle to allow it.
+    unsent: Option<f32>,
 }
 
 /// Something a plugin offers to put on a button.
@@ -155,6 +157,7 @@ impl PluginEntry {
 
     /// Drain plugin events into state. Returns notification texts to show the user.
     pub fn poll(&mut self) -> Vec<String> {
+        self.send_waiting();
         let Some(p) = self.process.as_mut() else {
             return Vec::new();
         };
@@ -288,22 +291,31 @@ impl PluginEntry {
     /// Forward a fader move, honouring the plugin's requested throttle. Keeps the local copy in
     /// step so the UI and the engine's pickup logic see the new value immediately.
     pub fn send_volume(&mut self, assignment_id: &str, volume: f32) {
-        let (Some(p), Some(a)) = (
-            self.process.as_ref(),
-            self.assignments.get_mut(assignment_id),
-        ) else {
+        let Some(a) = self.assignments.get_mut(assignment_id) else {
             return;
         };
         a.volume = volume;
-        let due = a
-            .last_sent
-            .is_none_or(|t| t.elapsed() >= Duration::from_millis(u64::from(a.throttle_ms)));
-        if due {
-            a.last_sent = Some(Instant::now());
-            let _ = p.send(&ToPlugin::Volume {
-                id: assignment_id.into(),
-                value: volume,
-            });
+        a.unsent = Some(volume);
+        self.send_waiting();
+    }
+
+    /// Send the fader positions whose throttle time has passed, so the last one is never lost.
+    fn send_waiting(&mut self) {
+        let Some(p) = self.process.as_ref() else {
+            return;
+        };
+        for (id, a) in &mut self.assignments {
+            let wait = Duration::from_millis(u64::from(a.throttle_ms));
+            if a.last_sent.is_some_and(|t| t.elapsed() < wait) {
+                continue;
+            }
+            if let Some(value) = a.unsent.take() {
+                a.last_sent = Some(Instant::now());
+                let _ = p.send(&ToPlugin::Volume {
+                    id: id.clone(),
+                    value,
+                });
+            }
         }
     }
 
