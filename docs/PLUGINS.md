@@ -53,6 +53,12 @@ else, and works the same in MIDI Mixer as before.
 A plugin's own pages can show these channels as strips with `ui.strip`; a light's gets the same knobs and bulb (see
 [Channel strips](PLUGIN_SCREENS.md#channel-strips)). None of this depends on which plugin it is.
 
+## Sub-menus
+
+In the channel and button lists, each plugin is one row with a menu of its own. Use `group()` to sort channels and
+actions into folders inside it; see [Sub-menus](PLUGIN_SCREENS.md#sub-menus). Lists from plugins that do not call it
+still work.
+
 ## Information page and data
 
 Add `PAGE.md` for the page MixerCraft shows as the plugin's Info. Store anything the plugin keeps (logins, caches)
