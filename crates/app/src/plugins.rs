@@ -2,7 +2,7 @@
 
 use mixercraft_plugin_host::manifest::SettingKind;
 use mixercraft_plugin_host::{
-    ButtonKind, IndicatorKind, InstalledPlugin, PluginEvent, PluginProcess, ToPlugin,
+    AmountSpec, ButtonKind, IndicatorKind, InstalledPlugin, PluginEvent, PluginProcess, ToPlugin,
 };
 use serde_json::Value;
 use std::collections::{BTreeMap, VecDeque};
@@ -40,6 +40,8 @@ pub struct PluginAssignment {
 pub struct ButtonType {
     pub name: String,
     pub active: bool,
+    /// The number the button asks for, if it takes one.
+    pub amount: Option<AmountSpec>,
 }
 
 /// A plugin's memory and processor use.
@@ -188,6 +190,9 @@ impl PluginEntry {
                         b.name = n;
                     }
                 }
+                PluginEvent::ButtonAmount { id, spec } => {
+                    self.button_types.entry(id).or_default().amount = Some(spec);
+                }
                 PluginEvent::Removed { id } => {
                     self.assignments.remove(&id);
                     self.button_types.remove(&id);
@@ -325,6 +330,19 @@ impl PluginEntry {
             let _ = p.send(&ToPlugin::Press {
                 id: id.into(),
                 button,
+            });
+        }
+    }
+
+    /// Press one of the plugin's buttons; one that takes a number is given `amount`, or its default.
+    pub fn press_button(&self, id: &str, amount: Option<u16>) {
+        let Some(spec) = self.button_types.get(id).and_then(|b| b.amount.as_ref()) else {
+            return self.press(id, ButtonKind::Generic);
+        };
+        if let Some(p) = &self.process {
+            let _ = p.send(&ToPlugin::ButtonAmount {
+                id: id.into(),
+                amount: amount.unwrap_or(spec.default).clamp(spec.min, spec.max),
             });
         }
     }
