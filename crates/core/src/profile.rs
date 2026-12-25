@@ -3,6 +3,7 @@
 //! reference controls *by id* for each role (volume, peak meter, mute, assign, run).
 //! A button no group uses is a *generic button* (bound to plugin actions on the Buttons page).
 
+use crate::config::LightDefaults;
 use crate::midi::{MidiAddress, MidiKind};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -23,6 +24,8 @@ pub struct Profile {
     pub controls: Vec<Control>,
     /// In display order.
     pub groups: Vec<Group>,
+    /// What "Profile default" means for this profile's lights.
+    pub lights: LightDefaults,
 }
 
 impl Default for Profile {
@@ -35,6 +38,7 @@ impl Default for Profile {
             preset: false,
             controls: Vec::new(),
             groups: Vec::new(),
+            lights: LightDefaults::default(),
         }
     }
 }

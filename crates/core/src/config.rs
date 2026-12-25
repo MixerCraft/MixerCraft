@@ -106,7 +106,7 @@ impl LightMode {
     pub fn help(self) -> &'static str {
         match self {
             Self::Default => {
-                "What the profile does: mute shows mute, assign shows assigned, a spare button shows that it has an action."
+                "As set on the profile’s Lights tab. As standard, mute shows mute, assign shows assigned, and a spare button shows that it has an action."
             }
             Self::Disabled => "The light is never on.",
             Self::WhenMapped => {
@@ -354,6 +354,37 @@ pub struct FeedConfig {
     pub feed: Feed,
     /// Full when the level is low, dark when it is high.
     pub invert: bool,
+}
+
+impl FeedConfig {
+    /// What a light shows: its own choice, else the profile's. "Invert" on a light that follows the
+    /// profile turns the profile's choice the other way round.
+    pub fn over(self, profile: Self) -> Self {
+        if self.feed == Feed::Default {
+            Self {
+                feed: profile.feed,
+                invert: profile.invert ^ self.invert,
+            }
+        } else {
+            self
+        }
+    }
+}
+
+/// What a profile's lights do where a channel or button says "Profile default". Each one can
+/// itself be left at `Default`, which is the standard behaviour for that kind of light.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LightDefaults {
+    /// Rings, LED bars and motor faders.
+    pub volume: FeedConfig,
+    /// Level meters.
+    pub meter: FeedConfig,
+    pub mute: LightMode,
+    pub assign: LightMode,
+    pub run: LightMode,
+    /// Buttons that are not part of a channel.
+    pub other: LightMode,
 }
 
 /// A light, ring or meter on the device driven by the fader's channel, besides the profile's own.

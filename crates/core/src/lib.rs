@@ -19,8 +19,8 @@ pub mod store;
 
 pub use action::{Action, MediaKey, next_in_cycle};
 pub use config::{
-    ButtonConfig, ButtonMode, Curve, FaderConfig, FaderOutput, Feed, FeedConfig, LightMode,
-    OutputMode, Pickup,
+    ButtonConfig, ButtonMode, Curve, FaderConfig, FaderOutput, Feed, FeedConfig, LightDefaults,
+    LightMode, OutputMode, Pickup,
 };
 pub use engine::{Command, Engine, Feedback, Target};
 pub use feedback::FeedbackSync;

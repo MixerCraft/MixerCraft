@@ -242,6 +242,9 @@ impl Engine {
                 .and_then(|ci| self.fader_cfg.get(&p.controls[ci].id))
                 .cloned()
                 .unwrap_or_default();
+            // A light following "Profile default" takes what the profile's Lights tab says.
+            let ring = fcfg.ring.over(p.lights.volume);
+            let meter = fcfg.meter.over(p.lights.meter);
             for id in &g.volume {
                 if let Some(&ci) = by_id.get(id.as_str())
                     && matches!(p.controls[ci].kind, ControlKind::Fader(_))
@@ -311,8 +314,8 @@ impl Engine {
                             source: Source::Group(gi, role),
                             button,
                             feed: match role {
-                                IndicatorRole::Volume => fcfg.ring,
-                                IndicatorRole::Meter => fcfg.meter,
+                                IndicatorRole::Volume => ring,
+                                IndicatorRole::Meter => meter,
                                 _ => FeedConfig::default(),
                             },
                             address: c.address,
@@ -324,8 +327,8 @@ impl Engine {
                             source: Source::Group(gi, role),
                             button,
                             feed: match role {
-                                IndicatorRole::Volume => fcfg.ring,
-                                IndicatorRole::Meter => fcfg.meter,
+                                IndicatorRole::Volume => ring,
+                                IndicatorRole::Meter => meter,
                                 _ => FeedConfig::default(),
                             },
                             address: c.address,
@@ -348,7 +351,7 @@ impl Engine {
                 indicators.push(IndBind {
                     source: Source::Group(gi, IndicatorRole::Volume),
                     button: None,
-                    feed: fcfg.ring,
+                    feed: ring,
                     address,
                     min: 0,
                     max: span(address),
@@ -730,7 +733,17 @@ impl Engine {
                     MidiKind::ControlChange | MidiKind::Note => 0,
                 };
                 let cfg = ind.button.map(|b| self.button_config(b));
-                let light = cfg.as_ref().map_or(LightMode::Default, |c| c.light);
+                let mut light = cfg.as_ref().map_or(LightMode::Default, |c| c.light);
+                if light == LightMode::Default {
+                    let defaults = &self.profile.lights;
+                    light = match ind.source {
+                        Source::Generic(_) => defaults.other,
+                        Source::Group(_, IndicatorRole::Mute) => defaults.mute,
+                        Source::Group(_, IndicatorRole::Assign) => defaults.assign,
+                        Source::Group(_, IndicatorRole::Run) => defaults.run,
+                        _ => LightMode::Default,
+                    };
+                }
                 let value = match ind.source {
                     Source::Orphan => dark,
                     Source::Generic(control) => {
@@ -1703,5 +1716,61 @@ mod tests {
             1,
             "no pickup for this fader"
         );
+    }
+}
+
+#[cfg(test)]
+mod profile_light_tests {
+    use super::*;
+
+    const SAMPLE: &str = include_str!("../tests/fixtures/x-touch-mini.json");
+
+    #[test]
+    fn the_profiles_defaults_apply_until_a_control_has_its_own() {
+        let mut profile = crate::mmprofile::import(SAMPLE).unwrap().profile;
+        profile.lights.mute = LightMode::AlwaysOn;
+        let lit = |e: &Engine| {
+            e.feedback()
+                .iter()
+                .filter(|f| format!("{f:?}").contains("velocity: 127"))
+                .count()
+        };
+        let standard = Engine::new(crate::mmprofile::import(SAMPLE).unwrap().profile);
+        let chosen = Engine::new(profile.clone());
+        assert!(lit(&chosen) > lit(&standard));
+
+        // The choice survives saving and loading.
+        let text = crate::mmprofile::export(&profile);
+        assert_eq!(
+            crate::mmprofile::import(&text).unwrap().profile.lights,
+            profile.lights
+        );
+        // A profile with no choices is written exactly as before.
+        profile.lights = Default::default();
+        assert!(!crate::mmprofile::export(&profile).contains("mixercraftLights"));
+    }
+
+    #[test]
+    fn a_lights_own_choice_beats_the_profiles() {
+        let follow = FeedConfig {
+            feed: Feed::Default,
+            invert: true,
+        };
+        let profile = FeedConfig {
+            feed: Feed::Audio,
+            invert: false,
+        };
+        assert_eq!(
+            follow.over(profile),
+            FeedConfig {
+                feed: Feed::Audio,
+                invert: true
+            }
+        );
+        let own = FeedConfig {
+            feed: Feed::Off,
+            invert: false,
+        };
+        assert_eq!(own.over(profile), own);
     }
 }
