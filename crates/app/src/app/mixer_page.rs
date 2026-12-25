@@ -322,22 +322,23 @@ impl MixerCraft {
     /// A plain-language description of what is wrong with the MIDI connection, or None if all is well.
     pub(super) fn midi_problem(&self) -> Option<(String, String)> {
         let ports = if self.in_ports.is_empty() {
-            "none found".to_string()
+            String::new()
         } else {
-            self.in_ports.join(", ")
+            format!(" Ports found: {}.", self.in_ports.join(", "))
         };
         match &self.midi_in_state {
             ConnState::Open(_) => match &self.midi_out_state {
                 ConnState::Failed(n, _) => Some((format!("Couldn't open the MIDI output “{n}”"), "Buttons and knobs will work, but the LEDs won't light. Another program may be using the output.".into())),
                 _ => None,
             },
+            ConnState::NoDevice(_) if self.store.get().general.without_midi => None,
             ConnState::NoDevice(w) => Some((
                 if w.is_empty() { "No MIDI input is selected.".into() } else { format!("No MIDI input matching “{w}” was found.") },
-                format!("Plug the device in, or pick a port on the Profiles page. Ports found: {ports}."),
+                format!("Plug the device in, or pick a port on the Profiles page.{ports}\nUsing MixerCraft without a MIDI device will have limited functionality."),
             )),
             ConnState::Failed(n, _) => Some((
                 format!("Couldn't open the MIDI input “{n}”"),
-                "On Windows a MIDI input can be used by only one program at a time. Close MIDI Mixer, MIDIMaster or any other MIDI tool that has it open; MixerCraft will connect by itself within a couple of seconds.".into(),
+                "On Windows a MIDI input can be used by only one program at a time. Close MIDI Mixer or any other MIDI tool that has it open; MixerCraft will connect by itself within a couple of seconds.".into(),
             )),
         }
     }
@@ -345,6 +346,9 @@ impl MixerCraft {
     /// A warning at the top of the page when the controller cannot be used.
     pub(super) fn problem_banner(&mut self, ui: &mut egui::Ui) {
         let mut rescan = false;
+        let mut without = false;
+        // Only a missing device can be waved away; one that can't be opened still needs attention.
+        let missing = matches!(self.midi_in_state, ConnState::NoDevice(_));
         if let Some((title, hint)) = self.midi_problem() {
             let pal = &self.style.palette;
             egui::Frame::group(ui.style())
@@ -352,11 +356,15 @@ impl MixerCraft {
                 .show(ui, |ui| {
                     ui.label(RichText::new(title).strong().color(pal.warn));
                     ui.label(RichText::new(hint).small().color(pal.muted));
-                    if ui.button("Rescan now").clicked() {
-                        rescan = true;
-                    }
+                    ui.horizontal(|ui| {
+                        rescan = ui.button("Rescan now").clicked();
+                        without = missing && ui.button("Use without MIDI").clicked();
+                    });
                 });
             ui.add_space(6.0);
+        }
+        if without {
+            self.store.update(|p| p.general.without_midi = true);
         }
         if rescan {
             self.last_scan = Instant::now() - Duration::from_secs(10);

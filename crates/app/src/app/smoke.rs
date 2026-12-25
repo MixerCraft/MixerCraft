@@ -1685,3 +1685,18 @@ fn a_light_channel_has_knobs_in_place_of_gain() {
     assert_eq!(app.gain_of(0), 0.5);
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn a_missing_controller_can_be_waved_away_but_a_busy_one_cannot() {
+    let (mut app, _root) = app("without-midi");
+    let ctx = egui::Context::default();
+    app.midi_in_state = ConnState::NoDevice("X-TOUCH MINI".into());
+    app.in_ports.clear();
+    let (_, hint) = app.midi_problem().expect("warns at first");
+    assert!(hint.contains("limited functionality") && !hint.contains("Ports found"));
+    app.store.update(|p| p.general.without_midi = true);
+    assert!(app.midi_problem().is_none());
+    frames(&mut app, &ctx, 2);
+    app.midi_in_state = ConnState::Failed("X-TOUCH MINI".into(), "in use".into());
+    assert!(app.midi_problem().is_some(), "still warns");
+}

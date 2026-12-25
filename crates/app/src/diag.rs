@@ -104,7 +104,7 @@ impl MidiProbe {
     pub fn verdict(&self) -> String {
         let winrt = self.winrt_inputs.as_ref().map_or(0, Vec::len);
         match (self.winmm_inputs.len(), winrt) {
-            (0, 0) => "Windows lists no MIDI input devices at all. Check the USB cable and port, that the device is powered, and that no other program (MIDI Mixer, MIDIMaster, a DAW) has taken it over; try unplugging and replugging it.".into(),
+            (0, 0) => "Windows lists no MIDI input devices at all. Check the USB cable and port, that the device is powered, and that no other program (MIDI Mixer, a DAW) has taken it over; try unplugging and replugging it.".into(),
             (0, _) => "Windows shows the device through its newer MIDI API but not the classic one MixerCraft currently uses. Please report this: it means MixerCraft needs to use the newer API.".into(),
             (n, _) => format!("Windows lists {n} MIDI input device(s). If your device is among them, MixerCraft should see it."),
         }

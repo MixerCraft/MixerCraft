@@ -92,6 +92,8 @@ impl Default for LoggingPrefs {
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct General {
+    /// The user chose to carry on without a MIDI device: don't warn that none is found.
+    pub without_midi: bool,
     /// Overrides the Node.js executable. Empty = the bundled `Node\node.exe`, else `node` from PATH.
     pub node_path: String,
     /// Soft-takeover for non-motorised faders.
@@ -257,6 +259,7 @@ impl Default for General {
             window_height: 0,
             hold_ms: 450,
             press_gap_ms: 300,
+            without_midi: false,
         }
     }
 }

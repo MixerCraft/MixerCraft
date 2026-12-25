@@ -1027,6 +1027,9 @@ impl MixerCraft {
             let (colour, text) = match &self.midi_in_state {
                 ConnState::Open(_) => (pal.good, if recent { "MIDI •" } else { "MIDI" }),
                 ConnState::Failed(..) => (pal.bad, "MIDI error"),
+                ConnState::NoDevice(_) if self.store.get().general.without_midi => {
+                    (pal.faint, "MIDI off")
+                }
                 ConnState::NoDevice(_) => (pal.warn, "no MIDI"),
             };
             ui.horizontal(|ui| {
@@ -1066,8 +1069,10 @@ impl MixerCraft {
                             .color(pal.muted),
                     );
                     ui.add_space(10.0);
+                    let without = self.store.get().general.without_midi;
                     let (text, color) = match &self.midi_in_state {
                         ConnState::Open(n) => (format!("MIDI in: {n}"), pal.good),
+                        ConnState::NoDevice(_) if without => ("MIDI off".to_string(), pal.muted),
                         ConnState::NoDevice(w) if w.is_empty() => {
                             ("MIDI in: none selected".to_string(), pal.warn)
                         }

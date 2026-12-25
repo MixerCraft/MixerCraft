@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.4
+
+* **Use without MIDI** on the warning shown when no controller is found, to use the mixer and plugins on screen. A controller still connects when you plug it in, and the choice can be changed under **Settings › General**.
+
 ## 0.6.3
 
 * Discord plugin 1.1.2: the people faders no longer get stuck when you change voice channel.

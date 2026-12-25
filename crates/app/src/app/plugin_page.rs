@@ -275,7 +275,7 @@ impl MixerCraft {
         match ext.as_str() {
             "json" => self.import_profile_file(path),
             "mc" | "midimixerplugin" => self.install_plugin_file(path),
-            "midimaster" => self.notify("That is a MIDIMaster plugin. MixerCraft runs MIDI Mixer plugins; MIDIMaster plugins are not supported.".into()),
+            "midimaster" => self.notify("That plugin was made for a different mixer program, so it can't be installed. MixerCraft runs MIDI Mixer plugins.".into()),
             _ => {}
         }
     }
