@@ -11,6 +11,8 @@ const CLIENT_ID_PRESENCE = "802892683936268328";
 const CHANNEL_POLL_MS = 3000;
 /** How long to wait before trying again after Discord closes. */
 const RECONNECT_MS = 10_000;
+/** How long to wait for Discord to answer before asking again. */
+const ANSWER_MS = 10_000;
 const NOT_RUNNING = "Disconnected; couldn't find Discord running";
 
 /** Toggles Discord exposes as plain booleans: [id, button label, voice-settings key]. */
@@ -25,6 +27,18 @@ const TOGGLES = [
 const snake = (k) => k.replace(/[A-Z]/g, (c) => "_" + c.toLowerCase());
 const pick = (o, k) => Boolean(o?.[k] ?? o?.[snake(k)]);
 const clamp01 = (n) => Math.min(1, Math.max(0, Number(n) || 0));
+
+/** Give up on a request Discord never answers, so that it cannot hold up everything after it. */
+function answered(request) {
+  let timer;
+  const late = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("Discord did not answer")), ANSWER_MS);
+  });
+  return Promise.race([request, late]).finally(() => clearTimeout(timer));
+}
+
+/** Stop announcements without waiting: Discord may never reply, for a channel you have left. */
+const stopListening = (sub) => void Promise.resolve(sub.unsubscribe()).catch(() => {});
 
 class Controller {
   /**
@@ -304,9 +318,9 @@ class Controller {
     const check = async () => {
       do {
         this.askAgain = false;
-        const channel = await rpc.request("GET_SELECTED_VOICE_CHANNEL");
+        const channel = await answered(rpc.request("GET_SELECTED_VOICE_CHANNEL"));
         if (this.rpc !== rpc) return; // disconnected while waiting
-        await this.showChannel(channel);
+        this.showChannel(channel);
       } while (this.askAgain && this.rpc === rpc);
     };
     const asking = check()
@@ -316,7 +330,7 @@ class Controller {
     return asking;
   }
 
-  async showChannel(channel) {
+  showChannel(channel) {
     const id = channel?.id ?? null;
     let changed = false;
     if (id !== (this.channel?.id ?? null)) {
@@ -326,8 +340,8 @@ class Controller {
       this.people.clear();
       this.channel = id ? { id, name: "" } : null;
       changed = true;
-      await Promise.allSettled(old.map((s) => s.unsubscribe()));
-      if (id) await this.watch(id);
+      old.forEach(stopListening);
+      if (id) void this.watch(id);
     }
     if (!this.channel) {
       if (changed) this.draw();
@@ -350,10 +364,15 @@ class Controller {
 
   /** Ask Discord to announce people joining, leaving and changing in a channel. */
   async watch(id) {
+    const rpc = this.rpc, channel = this.channel;
     for (const ev of ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE"]) {
       try {
-        this.subs.push(await this.rpc.subscribe(ev, { channel_id: id }, () => void this.checkChannel()));
+        const sub = await answered(rpc.subscribe(ev, { channel_id: id }, () => void this.checkChannel()));
+        // You may have moved on, or disconnected, while waiting.
+        if (this.channel !== channel) return stopListening(sub);
+        this.subs.push(sub);
       } catch (err) {
+        if (this.channel !== channel) return;
         console.warn("Discord won't announce", ev, err?.message ?? err);
       }
     }
