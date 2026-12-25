@@ -154,6 +154,17 @@ fn paint(c: [u8; 3], alpha: f32) -> Paint<'static> {
     p
 }
 
+/// `text` without the characters this display's one font can't draw (emoji, for the most part), so
+/// they are left out rather than shown as empty boxes. Text with nothing drawable is left as it is.
+fn drawable(font: &FontArc, text: &str) -> String {
+    let kept: String = text
+        .chars()
+        .filter(|c| c.is_whitespace() || font.glyph_id(*c).0 != 0)
+        .collect();
+    let kept = kept.trim();
+    if kept.is_empty() { text } else { kept }.to_string()
+}
+
 /// Width of `text` at `px` pixels.
 fn text_width(font: &FontArc, text: &str, px: f32) -> f32 {
     let scaled = font.as_scaled(PxScale::from(px));
@@ -354,7 +365,12 @@ pub fn render(view: &View<'_>, look: &Look, scale: f32) -> Image {
         );
         let name_x = 56.0 * s;
         let npx = 17.0 * s;
-        let name = fit(font, view.name, npx, right - rw - 14.0 * s - name_x);
+        let name = fit(
+            font,
+            &drawable(font, view.name),
+            npx,
+            right - rw - 14.0 * s - name_x,
+        );
         draw_text(&mut pm, font, &name, name_x, 37.0 * s, npx, fg, 0.3 * s);
     }
 
@@ -642,6 +658,13 @@ mod tests {
 
     fn look() -> Look {
         Look::from_settings("#202226", "#f2f2f2", "#ff8800")
+    }
+
+    #[test]
+    fn the_display_leaves_out_characters_it_cannot_draw() {
+        let font = font().expect("egui's own font");
+        assert_eq!(drawable(font, "\u{1F3AE} Games"), "Games");
+        assert_eq!(drawable(font, "Chrome"), "Chrome");
     }
 
     #[test]

@@ -213,5 +213,15 @@ fn the_discord_plugin_controls_voice_settings_and_people() {
         "VOICE_ACTIVITY"
     );
 
+    // Moving to another channel replaces the people, even when Discord announces nothing.
+    r.wait(
+        "Alice leaving the list",
+        |e| matches!(e, PluginEvent::Removed { id, .. } if id == "user:2"),
+    );
+    r.wait("someone in the new channel", assigned("user:4"));
+    r.wait("a screen for the new channel", |e| {
+        matches!(e, PluginEvent::Screen { tree, .. } if tree.to_string().contains("In \u{1F3AE} Games") && !tree.to_string().contains("user:2"))
+    });
+
     r.p.stop(Duration::from_secs(5));
 }

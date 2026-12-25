@@ -8,6 +8,17 @@ const state = {
   input: { volume: 80 }, output: { volume: 100 },
   mode: { type: "VOICE_ACTIVITY", autoThreshold: true, threshold: -40, delay: 0, shortcut: [{ type: 0, code: 162, name: "ctrl" }] },
 };
+// Like real Discord can, it changes channel without announcing it: the plugin has to notice.
+const lobby = { id: "chan", name: "Lobby", voice_states: [
+  { user: { id: "1", username: "me" }, volume: 100, mute: false },
+  { user: { id: "2", username: "alice" }, nick: "Alice", volume: 100, mute: false },
+  { user: { id: "3", username: "bob" }, volume: 50, mute: true },
+] };
+const games = { id: "chan2", name: "\u{1F3AE} Games", voice_states: [
+  { user: { id: "1", username: "me" }, volume: 100, mute: false },
+  { user: { id: "4", username: "cat" }, volume: 100, mute: false },
+] };
+let selected = lobby;
 class Client {
   constructor(o) { this.options = o; }
   async connect(id) { this.clientId = id; }
@@ -24,16 +35,12 @@ class Client {
   }
   async getVoiceSettings() { return JSON.parse(JSON.stringify(state)); }
   async setVoiceSettings(a) { mock({ setVoiceSettings: a }); }
-  async setUserVoiceSettings(id, s) { mock({ setUserVoiceSettings: { id, ...s } }); }
-  async getChannel(id) {
-    return { id, name: "Lobby", voice_states: [
-      { user: { id: "1", username: "me" }, volume: 100, mute: false },
-      { user: { id: "2", username: "alice" }, nick: "Alice", volume: 100, mute: false },
-      { user: { id: "3", username: "bob" }, volume: 50, mute: true },
-    ] };
+  async setUserVoiceSettings(id, s) {
+    mock({ setUserVoiceSettings: { id, ...s } });
+    if (id === "3" && s.volume === 200) selected = games; // the test's cue to move channel
   }
   async request(cmd, args) {
-    if (cmd === "GET_SELECTED_VOICE_CHANNEL") return { id: "chan" };
+    if (cmd === "GET_SELECTED_VOICE_CHANNEL") return selected;
     mock({ request: cmd, args });
     return {};
   }
