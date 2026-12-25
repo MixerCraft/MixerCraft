@@ -13,9 +13,17 @@ pub struct InstalledPlugin {
 /// Why a plugin folder could not be loaded.
 #[derive(Debug, thiserror::Error)]
 pub enum DiscoverError {
-    #[error("{}: {source}", dir.display())]
+    #[error(
+        "Couldn't read the plugin in {} (details: {}: {source})",
+        dir.file_name().unwrap_or(dir.as_os_str()).to_string_lossy(),
+        dir.display()
+    )]
     Manifest { dir: PathBuf, source: ManifestError },
-    #[error("{}: {source}", dir.display())]
+    #[error(
+        "Couldn't read the plugin in {} (details: {}: {source})",
+        dir.file_name().unwrap_or(dir.as_os_str()).to_string_lossy(),
+        dir.display()
+    )]
     Io {
         dir: PathBuf,
         source: std::io::Error,

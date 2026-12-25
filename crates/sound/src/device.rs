@@ -79,7 +79,8 @@ impl Recorder {
         }
         channels.store(capture.channels, std::sync::atomic::Ordering::Release);
         if let Some(dir) = path.parent() {
-            std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(dir)
+                .map_err(|e| format!("Can't create the recordings folder (details: {e})"))?;
         }
         let (rate, n) = (capture.rate, capture.channels);
         let writer = std::thread::Builder::new()
@@ -115,7 +116,7 @@ impl Recorder {
         drop(tx);
         writer
             .join()
-            .map_err(|_| "the recording thread stopped unexpectedly".to_string())?
+            .map_err(|_| "The recording stopped unexpectedly".to_string())?
     }
 }
 
@@ -192,7 +193,7 @@ mod imp {
         };
         let supported = device
             .default_output_config()
-            .map_err(|e| format!("can't use this playback device: {e}"))?;
+            .map_err(|e| format!("Can't use this playback device (details: {e})"))?;
         let (rate, channels) = (supported.sample_rate().0, supported.channels() as usize);
         let config: cpal::StreamConfig = supported.config();
         let mixer = Arc::new(Mutex::new(Mixer::with_progress(progress)));
@@ -201,11 +202,13 @@ mod imp {
             SampleFormat::I16 => build_out::<i16>(&device, &config, &mixer, channels),
             SampleFormat::I32 => build_out::<i32>(&device, &config, &mixer, channels),
             SampleFormat::U16 => build_out::<u16>(&device, &config, &mixer, channels),
-            other => Err(format!("playback format {other:?} is not supported")),
+            other => Err(format!(
+                "This playback format isn't supported (details: {other:?})"
+            )),
         }?;
         stream
             .play()
-            .map_err(|e| format!("can't start playback: {e}"))?;
+            .map_err(|e| format!("Can't start playback (details: {e})"))?;
         Ok(Output {
             mixer,
             rate,
@@ -238,7 +241,7 @@ mod imp {
                 |e| log::warn!("Sound: playback error: {e}"),
                 None,
             )
-            .map_err(|e| format!("can't open the playback device: {e}"))
+            .map_err(|e| format!("Can't open the playback device (details: {e})"))
     }
 
     // The fields are only held so that dropping them stops the capture.
@@ -263,7 +266,7 @@ mod imp {
                 let d = input_device(name)?;
                 let c = d
                     .default_input_config()
-                    .map_err(|e| format!("can't use this recording device: {e}"))?;
+                    .map_err(|e| format!("Can't use this recording device (details: {e})"))?;
                 (d, c)
             }
             // Opening an input stream on a playback device records what it plays ("loopback").
@@ -271,7 +274,7 @@ mod imp {
                 let d = output_device(name)?;
                 let c = d
                     .default_output_config()
-                    .map_err(|e| format!("can't record this playback device: {e}"))?;
+                    .map_err(|e| format!("Can't record this playback device (details: {e})"))?;
                 (d, c)
             }
         };
@@ -282,11 +285,13 @@ mod imp {
             SampleFormat::I16 => build_in::<i16>(&device, &config, sink),
             SampleFormat::I32 => build_in::<i32>(&device, &config, sink),
             SampleFormat::U16 => build_in::<u16>(&device, &config, sink),
-            other => Err(format!("recording format {other:?} is not supported")),
+            other => Err(format!(
+                "This recording format isn't supported (details: {other:?})"
+            )),
         }?;
         stream
             .play()
-            .map_err(|e| format!("can't start recording: {e}"))?;
+            .map_err(|e| format!("Can't start recording (details: {e})"))?;
         Ok(Capture {
             rate,
             channels,
@@ -315,7 +320,7 @@ mod imp {
                 |e| log::warn!("Sound: recording error: {e}"),
                 None,
             )
-            .map_err(|e| format!("can't open the recording device: {e}"))
+            .map_err(|e| format!("Can't open the recording device (details: {e})"))
     }
 }
 
@@ -399,8 +404,12 @@ pub(crate) fn write_wav_from(
         sample_format: hound::SampleFormat::Int,
     };
     let part = path.with_extension("wav.part");
-    let mut w = hound::WavWriter::create(&part, spec)
-        .map_err(|e| format!("can't create {}: {e}", path.display()))?;
+    let mut w = hound::WavWriter::create(&part, spec).map_err(|e| {
+        format!(
+            "Can't create the recording (details: {}: {e})",
+            path.display()
+        )
+    })?;
     let limit = (MAX_RECORD_SECONDS * rate as f32) as u64 * u64::from(channels);
     let mut written = 0_u64;
     for chunk in rx {
@@ -409,13 +418,14 @@ pub(crate) fn write_wav_from(
                 break;
             }
             w.write_sample((s.clamp(-1.0, 1.0) * 32_767.0) as i16)
-                .map_err(|e| format!("can't write the recording: {e}"))?;
+                .map_err(|e| format!("Can't write the recording (details: {e})"))?;
             written += 1;
         }
     }
     w.finalize()
-        .map_err(|e| format!("can't finish the recording: {e}"))?;
-    std::fs::rename(&part, &path).map_err(|e| format!("can't save the recording: {e}"))?;
+        .map_err(|e| format!("Can't finish the recording (details: {e})"))?;
+    std::fs::rename(&part, &path)
+        .map_err(|e| format!("Can't save the recording (details: {e})"))?;
     let seconds = written as f32 / (rate as f32 * f32::from(channels.max(1)));
     Ok((path, seconds))
 }

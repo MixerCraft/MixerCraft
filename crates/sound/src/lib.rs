@@ -262,7 +262,13 @@ impl Worker {
         {
             return Ok(s.clone());
         }
-        let sound = Arc::new(load(&p).map_err(|e| format!("{}: {e}", p.display()))?);
+        let sound = Arc::new(load(&p).map_err(|e| {
+            // Name the file on screen; give its whole path in the technical part.
+            let name = p.file_name().unwrap_or(p.as_os_str()).to_string_lossy();
+            let (words, detail) = e.split_once(" (details: ").unwrap_or((&e, ")"));
+            let gap = if detail == ")" { "" } else { ": " };
+            format!("{name}: {words} (details: {}{gap}{detail}", p.display())
+        })?);
         let total: usize = self.cache.values().map(|(_, s)| s.data.len()).sum();
         if total + sound.data.len() > CACHE_SAMPLES {
             self.cache.clear();

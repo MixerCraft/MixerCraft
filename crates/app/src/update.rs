@@ -149,7 +149,7 @@ impl Updater {
                 }
                 Message::Checked(Ok(None)) => self.state = State::UpToDate,
                 Message::Checked(Err(why)) => {
-                    crate::log_warn!("Update check failed: {why}");
+                    crate::log_warn!("The update check failed: {why}");
                     self.state = State::Failed { release: None, why };
                 }
                 Message::Progress(d, t) => {
@@ -184,9 +184,13 @@ fn http() -> Result<Http, String> {
 /// The newest release, if it is newer than this program and has a Windows download.
 fn latest_release() -> Result<Option<Release>, String> {
     let url = format!("https://api.github.com/repos/{REPO}/releases?per_page=30");
-    let text = match http()?.get_api(&url, None)? {
+    let fetched = http().and_then(|h| h.get_api(&url, None)).map_err(|e| {
+        crate::log_warn!("Couldn't reach GitHub to check for updates. Details: {url}: {e}");
+        crate::online::UNREACHABLE.to_string()
+    })?;
+    let text = match fetched {
         Fetched::Body { text, .. } => text,
-        Fetched::NotFound => return Err("The releases page could not be found.".into()),
+        Fetched::NotFound => return Err("Couldn't find the releases page.".into()),
         Fetched::RateLimited { .. } => {
             return Err("GitHub's request limit was reached. Try again later.".into());
         }
@@ -228,7 +232,7 @@ fn fetch(asset: &Asset, mut progress: impl FnMut(u64, u64)) -> Result<PathBuf, S
         .as_deref()
         .ok_or("This release has no checksum, so it was not downloaded.")?;
     let dest = work_dir().join(&asset.name);
-    http()?.download(
+    let result = http()?.download(
         &asset.url,
         &dest,
         asset.size,
@@ -238,7 +242,16 @@ fn fetch(asset: &Asset, mut progress: impl FnMut(u64, u64)) -> Result<PathBuf, S
             let (Transfer::Bytes { done, total } | Transfer::Reconnecting { done, total }) = t;
             progress(done, total);
         },
-    )?;
+    );
+    if let Err(e) = result {
+        let e = e.to_string();
+        crate::log_warn!("Couldn't download the update. Details: {}: {e}", asset.url);
+        return Err(if e.contains("io:") {
+            crate::online::UNREACHABLE.into()
+        } else {
+            "Couldn't download the update".into()
+        });
+    }
     Ok(dest)
 }
 
@@ -250,9 +263,7 @@ fn fetch(asset: &Asset, mut progress: impl FnMut(u64, u64)) -> Result<PathBuf, S
 #[cfg(windows)]
 pub fn install(zip: &Path) -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let folder = exe
-        .parent()
-        .ok_or("The program folder could not be found.")?;
+    let folder = exe.parent().ok_or("Couldn't find MixerCraft's folder.")?;
     install_into(zip, folder, &exe)?;
     Ok(exe)
 }
@@ -263,7 +274,8 @@ fn install_into(zip: &Path, folder: &Path, exe: &Path) -> Result<(), String> {
     let old = exe.with_extension(OLD_SUFFIX);
     let _ = std::fs::remove_file(&old);
     std::fs::rename(exe, &old).map_err(|e| {
-        format!("MixerCraft's folder can't be changed ({e}). Download the new version instead.")
+        crate::log_warn!("Couldn't rename the program file. Details: {e}");
+        "MixerCraft's folder can't be changed. Download the new version instead."
     })?;
 
     let name = exe.file_name().ok_or("The program has no file name.")?;
@@ -276,7 +288,7 @@ fn install_into(zip: &Path, folder: &Path, exe: &Path) -> Result<(), String> {
     );
     if let Err(why) = result {
         let _ = std::fs::rename(&old, exe);
-        return Err(why);
+        return Err(crate::problem::report("Couldn't install the update", why));
     }
 
     let _ = std::fs::remove_file(zip);

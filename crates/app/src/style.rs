@@ -366,7 +366,7 @@ impl Style {
         }
         self.local
             .import(theme_file(&id, name, accent, neutral).as_bytes(), false)
-            .map_err(|e| format!("{e:?}"))?;
+            .map_err(|e| format!("The theme file couldn't be changed (details: {e:?})"))?;
         self.refresh_library();
         self.dirty = true;
         Ok(id)
@@ -374,8 +374,11 @@ impl Style {
 
     /// Delete one of the user's own themes.
     pub fn delete_custom(&mut self, id: &str) -> Result<(), String> {
-        let tid = ThemeId::parse(id).map_err(|e| format!("{e:?}"))?;
-        self.local.delete(&tid).map_err(|e| format!("{e:?}"))?;
+        let tid = ThemeId::parse(id)
+            .map_err(|e| format!("The theme file couldn't be changed (details: {e:?})"))?;
+        self.local
+            .delete(&tid)
+            .map_err(|e| format!("The theme file couldn't be changed (details: {e:?})"))?;
         self.refresh_library();
         self.dirty = true;
         Ok(())

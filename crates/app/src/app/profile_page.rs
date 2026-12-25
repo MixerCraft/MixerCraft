@@ -79,7 +79,7 @@ impl MixerCraft {
                 }
                 self.refresh_profiles();
             }
-            Err(e) => self.notify(format!("Could not save profile: {e}")),
+            Err(e) => self.notify(crate::problem::report("Couldn't save profile", e)),
         }
     }
 
@@ -114,7 +114,7 @@ impl MixerCraft {
                 self.store.update(|s| s.general.profile = p.name.clone());
                 self.refresh_profiles();
             }
-            Err(e) => self.notify(format!("Could not save profile: {e}")),
+            Err(e) => self.notify(crate::problem::report("Couldn't save profile", e)),
         }
     }
 
@@ -123,7 +123,10 @@ impl MixerCraft {
         let (all, problems) = self.profile_store.load_all();
         self.profiles = all;
         if let Some(p) = problems.first() {
-            self.notify(format!("Skipped a profile that could not be read: {p}"));
+            self.notify(crate::problem::report(
+                "Skipped a profile that couldn't be read",
+                p,
+            ));
         }
     }
 
@@ -239,14 +242,14 @@ impl MixerCraft {
                 let note = if skipped == 0 {
                     String::new()
                 } else {
-                    format!(" ({skipped} things could not be imported)")
+                    format!(" ({skipped} things couldn't be imported)")
                 };
                 self.notify(format!("Imported “{}”{note}", p.name));
                 self.refresh_profiles();
                 self.switch_profile(p);
                 self.page = Page::Profiles;
             }
-            Err(e) => self.notify(format!("Could not import that profile: {e}")),
+            Err(e) => self.notify(crate::problem::report("Couldn't import that profile", e)),
         }
     }
 
@@ -254,7 +257,7 @@ impl MixerCraft {
     pub(super) fn export_profile_to(&mut self, path: &Path) {
         match ProfileStore::export_file(self.shown(), path) {
             Ok(()) => self.notify(format!("Exported to {}", path.display())),
-            Err(e) => self.notify(format!("Could not export: {e}")),
+            Err(e) => self.notify(crate::problem::report("Couldn't export", e)),
         }
     }
 
@@ -264,7 +267,7 @@ impl MixerCraft {
         p.name = self.profile_store.unique_name("New profile");
         p.id = Profile::id_from_name(&p.name);
         if let Err(e) = self.profile_store.save(&p) {
-            return self.notify(format!("Could not create the profile: {e}"));
+            return self.notify(crate::problem::report("Couldn't create the profile", e));
         }
         self.refresh_profiles();
         self.switch_profile(p);
@@ -277,7 +280,7 @@ impl MixerCraft {
         copy.name = self.profile_store.unique_name(&copy.name);
         copy.id = Profile::id_from_name(&copy.name);
         if let Err(e) = self.profile_store.save(&copy) {
-            return self.notify(format!("Could not copy the profile: {e}"));
+            return self.notify(crate::problem::report("Couldn't copy the profile", e));
         }
         self.refresh_profiles();
         self.view_profile(copy);
@@ -289,7 +292,10 @@ impl MixerCraft {
             return;
         };
         if let Err(e) = self.profile_store.delete(&p.name) {
-            return self.notify(format!("Could not delete “{}”: {e}", p.name));
+            return self.notify(crate::problem::report(
+                &format!("Couldn't delete “{}”", p.name),
+                e,
+            ));
         }
         let (pid, prefix) = (p.id.clone(), format!("{}|", p.id));
         self.store.update(|s| {

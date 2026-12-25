@@ -100,7 +100,14 @@ impl MixerCraft {
             errors.push(format!("listing outputs: {e}"));
             Vec::new()
         });
-        self.scan_error = (!errors.is_empty()).then(|| errors.join("; "));
+        let scan_error = (!errors.is_empty()).then(|| errors.join("; "));
+        // Scans repeat every few seconds, so a fault is logged when it first appears.
+        if let Some(e) = &scan_error
+            && self.scan_error.as_ref() != Some(e)
+        {
+            crate::log_warn!("Couldn't list the MIDI ports. Details: {e}");
+        }
+        self.scan_error = scan_error;
         let prefs = self.store.get().midi.clone();
         let profile = self.engine.profile();
         let (prof_in, prof_out) = (profile.input.clone(), profile.output.clone());
@@ -133,7 +140,9 @@ impl MixerCraft {
                 }
                 Err(e) => {
                     if !matches!(&self.midi_in_state, ConnState::Failed(n, _) if *n == name) {
-                        diag::step(&format!("MIDI input {name} failed: {e}"));
+                        diag::step(&format!(
+                            "Couldn't open the MIDI input {name}. Details: {e}"
+                        ));
                     }
                     self.midi_in_state = ConnState::Failed(name, e.to_string());
                 }
@@ -162,7 +171,9 @@ impl MixerCraft {
                 }
                 Err(e) => {
                     if !matches!(&self.midi_out_state, ConnState::Failed(n, _) if *n == name) {
-                        diag::step(&format!("MIDI output {name} failed: {e}"));
+                        diag::step(&format!(
+                            "Couldn't open the MIDI output {name}. Details: {e}"
+                        ));
                     }
                     self.midi_out_state = ConnState::Failed(name, e.to_string());
                 }
@@ -205,7 +216,7 @@ impl MixerCraft {
             && !self.watched_inputs_failed
         {
             self.watched_inputs_failed = true;
-            crate::log_warn!("Could not open a microphone for its level meter: {e}");
+            crate::log_warn!("Couldn't open a microphone for its level meter. Details: {e}");
         }
     }
 
@@ -257,7 +268,7 @@ impl MixerCraft {
                     crate::logger::midi(&format!("OUT  scribble strip SysEx {m:02X?}"));
                 }
                 if let Err(e) = out.send_bytes(&m) {
-                    crate::log_warn!("Could not write to the scribble strips: {e}");
+                    crate::log_warn!("Couldn't write to the scribble strips. Details: {e}");
                     break;
                 }
             }

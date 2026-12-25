@@ -99,7 +99,7 @@ impl MixerCraft {
         }
         let asked = self.plugin_updates.asked;
         if let Some(e) = error {
-            self.plugin_updates.status = format!("Could not check for plugin updates: {e}");
+            self.plugin_updates.status = e.to_string();
             if asked {
                 self.notify(self.plugin_updates.status.clone());
             }

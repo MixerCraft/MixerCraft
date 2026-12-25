@@ -58,7 +58,8 @@ impl Sound {
 
 /// Read and decode a sound file.
 pub fn load(path: &Path) -> Result<Sound, String> {
-    let file = std::fs::File::open(path).map_err(|e| format!("can't open the file: {e}"))?;
+    let file =
+        std::fs::File::open(path).map_err(|e| format!("Can't open the file (details: {e})"))?;
     let stream = MediaSourceStream::new(Box::new(file), Default::default());
     let mut hint = Hint::new();
     if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
@@ -78,11 +79,11 @@ pub fn load(path: &Path) -> Result<Sound, String> {
     let mut format = probed.format;
     let track = format
         .default_track()
-        .ok_or("the file has no audio in it")?
+        .ok_or("The file has no audio in it")?
         .clone();
     let mut decoder = symphonia::default::get_codecs()
         .make(&track.codec_params, &DecoderOptions::default())
-        .map_err(|e| format!("can't decode this audio: {e}"))?;
+        .map_err(|e| format!("Can't decode this audio (details: {e})"))?;
     let mut sound = Sound {
         rate: track.codec_params.sample_rate.unwrap_or(44_100),
         channels: track.codec_params.channels.map_or(2, |c| c.count()),
@@ -93,7 +94,7 @@ pub fn load(path: &Path) -> Result<Sound, String> {
         let packet = match format.next_packet() {
             Ok(p) => p,
             Err(SymError::IoError(_)) | Err(SymError::ResetRequired) => break,
-            Err(e) => return Err(format!("can't read the file: {e}")),
+            Err(e) => return Err(format!("Can't read the file (details: {e})")),
         };
         if packet.track_id() != track.id {
             continue;
@@ -109,7 +110,7 @@ pub fn load(path: &Path) -> Result<Sound, String> {
                 buf.copy_interleaved_ref(decoded);
                 sound.data.extend_from_slice(buf.samples());
                 if sound.data.len() > MAX_SAMPLES {
-                    return Err("this sound is too long for a soundboard".into());
+                    return Err("This sound is too long for a soundboard".into());
                 }
             }
             // A damaged packet is skipped.
@@ -118,7 +119,7 @@ pub fn load(path: &Path) -> Result<Sound, String> {
         }
     }
     if sound.data.is_empty() {
-        return Err("the file has no audio in it".into());
+        return Err("The file has no audio in it".into());
     }
     Ok(sound)
 }

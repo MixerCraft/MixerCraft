@@ -172,8 +172,9 @@ impl MixerCraft {
         for e in self.sound.events() {
             match e {
                 mixercraft_sound::Event::Error(t) => {
-                    self.last_error = Some((t.clone(), Instant::now()));
-                    self.notify(t);
+                    let shown = crate::problem::plain(t);
+                    self.last_error = Some((shown.clone(), Instant::now()));
+                    self.notify(shown);
                 }
                 mixercraft_sound::Event::Recorded { path, seconds } => {
                     let name = path
@@ -429,9 +430,9 @@ impl MixerCraft {
         };
         crate::log_debug!("Button action: {action:?}");
         if let Err(e) = result {
-            crate::log_warn!("Button action failed: {e}");
-            self.last_error = Some((e.clone(), Instant::now()));
-            self.notify(e);
+            let shown = crate::problem::plain(e);
+            self.last_error = Some((shown.clone(), Instant::now()));
+            self.notify(shown);
         }
     }
 

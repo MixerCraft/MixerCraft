@@ -20,6 +20,9 @@ const TREE_URL: &str =
 /// The expected `format` field of the profile index.
 const INDEX_FORMAT: &str = "mixercraft-profile-index";
 
+/// What is shown when GitHub can't be contacted. The details go to the log.
+pub const UNREACHABLE: &str = "Couldn't reach GitHub";
+
 /// A profile file is a few KB; refuse anything absurd.
 pub const MAX_PROFILE_BYTES: usize = 2 * 1024 * 1024;
 /// Largest picture accepted.
@@ -87,13 +90,13 @@ fn safe_rel(path: &str, folder: &str, ext: &str) -> bool {
 /// Read `index.json`. Entries with unsafe or missing paths are dropped.
 pub fn parse_index(bytes: &[u8]) -> Result<Vec<StoreEntry>, String> {
     let index: Index = serde_json::from_slice(bytes)
-        .map_err(|e| format!("the store's index is not valid: {e}"))?;
+        .map_err(|e| crate::problem::report("Couldn't read the store's list", e))?;
     if index.format != INDEX_FORMAT {
-        return Err("that is not a MixerCraft profile index".into());
+        return Err("That is not a MixerCraft profile index".into());
     }
     if index.version != 1 {
         return Err(format!(
-            "the store uses index version {}, which this MixerCraft doesn't understand; update MixerCraft",
+            "The store uses index version {}, which this MixerCraft doesn't understand; update MixerCraft",
             index.version
         ));
     }
@@ -135,12 +138,12 @@ pub fn url_for(base: &str, rel: &str) -> String {
 /// A download must be a sane size and match the hash the index promised (when it gave one).
 pub fn verify(entry: &StoreEntry, bytes: &[u8]) -> Result<(), String> {
     if bytes.len() > MAX_PROFILE_BYTES {
-        return Err("the file is much larger than a profile should be".into());
+        return Err("The file is much larger than a profile should be".into());
     }
     if !entry.sha256.is_empty() {
         let got = hex(&Sha256::digest(bytes));
         if !got.eq_ignore_ascii_case(&entry.sha256) {
-            return Err("the download doesn't match the store's checksum (try again later)".into());
+            return Err("The download doesn't match the store's checksum (try again later)".into());
         }
     }
     Ok(())
@@ -256,15 +259,24 @@ pub fn http_get_within(url: &str, max: usize, seconds: u64) -> Result<Vec<u8>, S
         .user_agent(concat!("MixerCraft/", env!("CARGO_PKG_VERSION")))
         .build()
         .into();
-    let mut resp = agent.get(url).call().map_err(|e| format!("{url}: {e}"))?;
+    let mut resp = agent.get(url).call().map_err(|e| {
+        crate::log_warn!("Couldn't download from GitHub. Details: {url}: {e}");
+        match e {
+            ureq::Error::StatusCode(_) => "GitHub couldn't provide the file".to_string(),
+            _ => UNREACHABLE.to_string(),
+        }
+    })?;
     let mut out = Vec::new();
     resp.body_mut()
         .as_reader()
         .take(max as u64 + 1)
         .read_to_end(&mut out)
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| {
+            crate::log_warn!("Couldn't download from GitHub. Details: {url}: {e}");
+            UNREACHABLE.to_string()
+        })?;
     if out.len() > max {
-        return Err("the response is larger than expected".into());
+        return Err("The response is larger than expected".into());
     }
     Ok(out)
 }
@@ -272,13 +284,13 @@ pub fn http_get_within(url: &str, max: usize, seconds: u64) -> Result<Vec<u8>, S
 /// Downloading is only available on Windows.
 #[cfg(not(windows))]
 pub fn http_get(_url: &str, _max: usize) -> Result<Vec<u8>, String> {
-    Err("downloading is only available on Windows".into())
+    Err("Downloading is only available on Windows".into())
 }
 
 /// Downloading is only available on Windows.
 #[cfg(not(windows))]
 pub fn http_get_within(_url: &str, _max: usize, _seconds: u64) -> Result<Vec<u8>, String> {
-    Err("downloading is only available on Windows".into())
+    Err("Downloading is only available on Windows".into())
 }
 
 /// Fetch the plugin catalogue: the published index, else the same file from the `gh-pages` branch.
@@ -302,7 +314,11 @@ pub fn fetch_plugin_catalog() -> Result<(PluginCatalog, Vec<u8>), String> {
             Err(e) => errors.push(e),
         }
     }
-    Err(errors.join("; and "))
+    // Both addresses hold the same file, so one reason is enough; the log has both.
+    Err(errors
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| UNREACHABLE.to_string()))
 }
 
 /// Fetch the catalogue: the published index, or (if that fails) built from the repository's files.
@@ -320,8 +336,10 @@ pub fn fetch_catalog() -> Result<(Catalog, Option<Vec<u8>>), String> {
             Some(raw),
         )),
         Err(site_err) => {
-            let tree = http_get(TREE_URL, MAX_INDEX_BYTES)
-                .map_err(|e| format!("{site_err}; and the repository listing failed too: {e}"))?;
+            crate::log_warn!(
+                "Couldn't load the profile store's list, trying the file listing. Details: {site_err}"
+            );
+            let tree = http_get(TREE_URL, MAX_INDEX_BYTES)?;
             let paths = parse_tree(&tree);
             let images: Vec<String> = serde_json::from_slice::<serde_json::Value>(&tree)
                 .ok()
@@ -369,17 +387,22 @@ fn fetch_catalog_guarded() -> Result<(Catalog, Option<Vec<u8>>), String> {
         .name("profile-store-fetch".into())
         .spawn(move || {
             let r = std::panic::catch_unwind(fetch_catalog)
-                .unwrap_or_else(|_| Err("the download crashed".into()));
+                .unwrap_or_else(|_| Err("Couldn't load the store".into()));
             let _ = tx.send(r);
         });
     if spawned.is_err() {
-        return Err("could not start the download".into());
+        return Err("Couldn't load the store".into());
     }
     let result = rx
         .recv_timeout(std::time::Duration::from_secs(40))
-        .unwrap_or_else(|_| Err("timed out after 40 seconds".into()));
+        .unwrap_or_else(|_| {
+            crate::log_warn!(
+                "The profile store didn't answer. Details: timed out after 40 seconds"
+            );
+            Err(UNREACHABLE.into())
+        });
     if let Err(e) = &result {
-        crate::diag::step(&format!("profile store: {e}"));
+        crate::diag::step(&format!("Couldn't load the profile store: {e}"));
     }
     result
 }
@@ -388,7 +411,7 @@ fn fetch_catalog_guarded() -> Result<(Catalog, Option<Vec<u8>>), String> {
 pub fn decode_image(bytes: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     let pm = tiny_skia::Pixmap::decode_png(bytes).map_err(|e| e.to_string())?;
     if u64::from(pm.width()) * u64::from(pm.height()) > 4_000_000 {
-        return Err("the picture is too large".into());
+        return Err("The picture is too large".into());
     }
     let (w, h) = (pm.width(), pm.height());
     Ok((w, h, pm.take_demultiplied()))
@@ -473,7 +496,7 @@ impl Online {
                                 .and_then(|b| {
                                     verify(&entry, &b)?;
                                     String::from_utf8(b)
-                                        .map_err(|_| "the file is not text".to_string())
+                                        .map_err(|_| "The file is not text".to_string())
                                 });
                             Msg::Profile {
                                 entry,
@@ -525,7 +548,10 @@ pub fn open_url(url: &str) {
         };
         // ShellExecute reports success with a value greater than 32.
         if result.0 as isize <= 32 {
-            crate::log_warn!("Could not open {url} (Windows error {})", result.0 as isize);
+            crate::log_warn!(
+                "Couldn't open a web link. Details: {url}: Windows error {}",
+                result.0 as isize
+            );
         }
     }
     #[cfg(target_os = "linux")]

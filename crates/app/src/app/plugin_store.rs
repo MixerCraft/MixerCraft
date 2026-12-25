@@ -58,10 +58,12 @@ impl MixerCraft {
         let bytes = match result {
             Ok(b) => b,
             Err(e) => {
-                return self.plugin_install_failed(
-                    info,
-                    format!("Could not download “{}”: {e}", info.name),
-                );
+                let why = if e == crate::online::UNREACHABLE {
+                    e
+                } else {
+                    crate::problem::report(&format!("Couldn't download “{}”", info.name), e)
+                };
+                return self.plugin_install_failed(info, why);
             }
         };
         let ext = if info.file.ends_with(".mc") {
@@ -72,7 +74,10 @@ impl MixerCraft {
         let _ = std::fs::create_dir_all(&self.paths.plugins);
         let temp = self.paths.plugins.join(format!(".download.{ext}"));
         if let Err(e) = std::fs::write(&temp, &bytes) {
-            return self.plugin_install_failed(info, format!("Could not save the download: {e}"));
+            return self.plugin_install_failed(
+                info,
+                crate::problem::report("Couldn't save the download", e),
+            );
         }
         // A running plugin holds its folder open, so it stops while the files are replaced.
         let old = self.plugins.iter().position(|p| p.id() == info.id);
@@ -114,7 +119,10 @@ impl MixerCraft {
                 ));
             }
             Err(e) => {
-                self.plugin_install_failed(info, format!("Could not install “{}”: {e}", info.name));
+                self.plugin_install_failed(
+                    info,
+                    crate::problem::report(&format!("Couldn't install “{}”", info.name), e),
+                );
             }
         }
         if was_running
@@ -191,15 +199,12 @@ impl MixerCraft {
             .color(pal.muted),
         );
         if let CatalogState::Failed(e) = &self.store_ui.plugins.state {
-            ui.label(
-                RichText::new(if self.store_ui.plugins.catalog.is_some() {
-                    "Could not reach the store, showing the copy from last time."
-                } else {
-                    "Could not reach the store."
-                })
-                .color(pal.warn),
-            );
-            ui.label(RichText::new(e).small().color(pal.muted));
+            let shown = if self.store_ui.plugins.catalog.is_some() {
+                format!("{e}. Showing the copy from last time.")
+            } else {
+                e.clone()
+            };
+            ui.label(RichText::new(shown).color(pal.warn));
         }
         ui.separator();
 

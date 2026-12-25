@@ -259,7 +259,10 @@ impl MixerCraft {
                 if self.devices.iter().any(|d| d.id == id && !d.is_default)
                     && let Err(e) = self.audio.set_default_device(&id)
                 {
-                    self.notify(e.to_string());
+                    self.notify(crate::problem::report(
+                        "Couldn't change the default device",
+                        e,
+                    ));
                 }
             }
             self.engine.set_target(g, Target::from_list(list));
@@ -316,15 +319,15 @@ impl MixerCraft {
         };
         match &self.midi_in_state {
             ConnState::Open(_) => match &self.midi_out_state {
-                ConnState::Failed(n, e) => Some((format!("Could not open the MIDI output “{n}”: {e}"), "Buttons and knobs will work, but the LEDs will not light. Another program may be using the output.".into())),
+                ConnState::Failed(n, _) => Some((format!("Couldn't open the MIDI output “{n}”"), "Buttons and knobs will work, but the LEDs won't light. Another program may be using the output.".into())),
                 _ => None,
             },
             ConnState::NoDevice(w) => Some((
                 if w.is_empty() { "No MIDI input is selected.".into() } else { format!("No MIDI input matching “{w}” was found.") },
                 format!("Plug the device in, or pick a port on the Profiles page. Ports found: {ports}."),
             )),
-            ConnState::Failed(n, e) => Some((
-                format!("Could not open the MIDI input “{n}”: {e}"),
+            ConnState::Failed(n, _) => Some((
+                format!("Couldn't open the MIDI input “{n}”"),
                 "On Windows a MIDI input can be used by only one program at a time. Close MIDI Mixer, MIDIMaster or any other MIDI tool that has it open; MixerCraft will connect by itself within a couple of seconds.".into(),
             )),
         }

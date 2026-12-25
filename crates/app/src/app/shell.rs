@@ -22,7 +22,7 @@ pub(super) fn set_autostart(on: bool) {
                 crate::log_info!("Start with Windows: {}", if on { "on" } else { "off" })
             }
             Ok(false) => {}
-            Err(e) => crate::log_warn!("Could not change Start with Windows: {e}"),
+            Err(e) => crate::log_warn!("Couldn't change Start with Windows. Details: {e}"),
         }
     }
     #[cfg(not(windows))]
@@ -104,7 +104,7 @@ impl MixerCraft {
             match Tray::new(ctx) {
                 Ok(t) => self.tray = Some(t),
                 Err(e) => {
-                    diag::step(&format!("tray unavailable: {e}"));
+                    diag::step(&format!("Couldn't create the tray icon. Details: {e}"));
                     self.tray_error = Some(e);
                 }
             }
@@ -201,7 +201,7 @@ impl MixerCraft {
     fn restart(&mut self, ctx: &egui::Context) {
         match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).spawn()) {
             Ok(_) => self.quit(ctx),
-            Err(e) => self.notify(format!("Could not restart: {e}")),
+            Err(e) => self.notify(crate::problem::report("Couldn't restart", e)),
         }
     }
 
@@ -331,8 +331,8 @@ impl MixerCraft {
             .small()
             .color(pal.muted),
         );
-        if let Some(e) = &self.tray_error {
-            ui.label(RichText::new(format!("Tray icon unavailable: {e}")).color(pal.warn));
+        if self.tray_error.is_some() {
+            ui.label(RichText::new("Tray icon unavailable").color(pal.warn));
         }
         if g.start_with_windows != before.start_with_windows {
             set_autostart(g.start_with_windows);

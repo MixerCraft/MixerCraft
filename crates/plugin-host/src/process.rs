@@ -19,7 +19,9 @@ const RUNNER: &str = include_str!("../runner/runner.js");
 /// Why a plugin could not be started.
 #[derive(Debug, thiserror::Error)]
 pub enum SpawnError {
-    #[error("could not start Node ({0}); install Node.js or set its path in MixerCraft's settings")]
+    #[error(
+        "Couldn't start Node.js, which runs plugins. Install Node.js or set its path in MixerCraft's settings (details: {0})"
+    )]
     Node(std::io::Error),
     #[error("`{0}` is a browser-hosted plugin; only Node plugins are supported so far")]
     Unsupported(String),

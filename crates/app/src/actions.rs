@@ -50,7 +50,7 @@ pub fn send_combo(combo: KeyCombo) -> Result<(), String> {
 /// Keys can only be sent on Windows.
 #[cfg(not(windows))]
 pub fn send_combo(_combo: KeyCombo) -> Result<(), String> {
-    Err("sending keys is only available on Windows".into())
+    Err("Sending keys is only available on Windows".into())
 }
 
 /// Open a file or start a program, the same as double-clicking it. `args` may be empty.
@@ -86,7 +86,7 @@ pub fn run_file(path: &str, args: &str) -> Result<(), String> {
         Ok(())
     } else {
         Err(format!(
-            "could not start “{path}” (Windows error {})",
+            "Couldn't start “{path}” (details: Windows error {})",
             result.0 as isize
         ))
     }
@@ -95,7 +95,7 @@ pub fn run_file(path: &str, args: &str) -> Result<(), String> {
 /// Files can only be run on Windows.
 #[cfg(not(windows))]
 pub fn run_file(_path: &str, _args: &str) -> Result<(), String> {
-    Err("running files is only available on Windows".into())
+    Err("Running files is only available on Windows".into())
 }
 
 /// Every key (and modifier) that is held down right now, as Win32 virtual-key codes, whichever

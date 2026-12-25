@@ -13,9 +13,9 @@ const CLIENT: &str = "MixerCraft";
 /// Why a MIDI operation failed.
 #[derive(Debug, thiserror::Error)]
 pub enum MidiError {
-    #[error("no MIDI port named `{0}`")]
+    #[error("That MIDI port isn't there (details: {0})")]
     PortNotFound(String),
-    #[error("MIDI error: {0}")]
+    #[error("MIDI reported a problem (details: {0})")]
     Backend(String),
 }
 

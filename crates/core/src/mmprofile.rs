@@ -18,7 +18,7 @@ use serde_json::{Map, Value, json};
 /// Why a profile could not be read.
 #[derive(Debug, thiserror::Error)]
 pub enum ImportError {
-    #[error("not a MIDI Mixer profile: {0}")]
+    #[error("That file isn't a MIDI Mixer profile (details: {0})")]
     Json(#[from] serde_json::Error),
 }
 

@@ -20,9 +20,8 @@ pub fn init(logs_dir: &std::path::Path) {
             let log = crate::logger::path(crate::logger::Which::Crash).map_or(String::new(), |p| {
                 format!("\n\nFull details: {}", p.display())
             });
-            let first: String = report.chars().take(1200).collect();
             show_error_box(&format!(
-                "MixerCraft hit an internal error and has to close.\n\n{first}{log}"
+                "MixerCraft ran into a problem and has to close.\n\nStart it again. If it keeps happening, send the crash log to the developer.{log}"
             ));
         }
     }));
@@ -204,7 +203,7 @@ pub fn probe_midi_async(slot: std::sync::Arc<std::sync::Mutex<Option<MidiProbe>>
         .spawn(move || {
             let probe = probe_midi();
             step(&format!(
-                "MIDI probe: winmm in={:?} out={:?}; winrt in={:?} out={:?}",
+                "MIDI check. Details: winmm in={:?} out={:?}; winrt in={:?} out={:?}",
                 probe.winmm_inputs, probe.winmm_outputs, probe.winrt_inputs, probe.winrt_outputs
             ));
             if let Ok(mut s) = slot.lock() {

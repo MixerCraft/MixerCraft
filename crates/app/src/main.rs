@@ -21,6 +21,7 @@ mod picker;
 mod plugin_index;
 mod plugins;
 mod prefs;
+mod problem;
 mod profiles;
 mod screen_ui;
 mod style;
@@ -40,7 +41,7 @@ fn main() -> eframe::Result {
         .and_then(|e| e.parent())
     {
         for problem in mixercraft_core::defaults::deliver(&folder.join("Defaults"), &paths) {
-            diag::step(&format!("could not copy a default: {problem}"));
+            diag::step(&format!("Couldn't copy a starter file. Details: {problem}"));
         }
     }
     // wgpu would otherwise also try Vulkan, whose implicit layers (overlays from OBS, Discord, Steam,
@@ -80,7 +81,7 @@ fn main() -> eframe::Result {
     );
     diag::step("event loop exited");
     if let Err(e) = &result {
-        diag::step(&format!("run_native returned an error: {e}"));
+        crate::log_error!("The window couldn't be opened. Details: {e}");
     }
     result
 }

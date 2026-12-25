@@ -125,7 +125,7 @@ impl MixerCraft {
                     self.plugin_check_finished(None);
                 }
                 Msg::PluginCatalog(Err(e)) => {
-                    diag::step(&format!("plugin store: {e}"));
+                    diag::step(&format!("Couldn't load the plugin store: {e}"));
                     self.plugin_check_finished(Some(&e));
                     self.store_ui.plugins.state = CatalogState::Failed(e);
                 }
@@ -162,7 +162,7 @@ impl MixerCraft {
                             let note = if skipped == 0 {
                                 String::new()
                             } else {
-                                format!(" ({skipped} things could not be imported)")
+                                format!(" ({skipped} things couldn't be imported)")
                             };
                             if self.view.as_ref().is_some_and(|v| v.profile.name == p.name) {
                                 self.view = None;
@@ -172,7 +172,11 @@ impl MixerCraft {
                             }
                             self.notify(format!("Installed “{}”{note}", p.name));
                         }
-                        Err(e) => self.notify(format!("Could not install “{}”: {e}", entry.name)),
+                        Err(e) if e == crate::online::UNREACHABLE => self.notify(e),
+                        Err(e) => self.notify(crate::problem::report(
+                            &format!("Couldn't install “{}”", entry.name),
+                            e,
+                        )),
                     }
                 }
             }
@@ -248,12 +252,11 @@ impl MixerCraft {
         );
         if let CatalogState::Failed(e) = &self.store_ui.state {
             let shown = if self.store_ui.catalog.is_some() {
-                "Could not reach the store, showing the copy from last time."
+                format!("{e}. Showing the copy from last time.")
             } else {
-                "Could not reach the store."
+                e.clone()
             };
             ui.label(RichText::new(shown).color(pal.warn));
-            ui.label(RichText::new(e).small().color(pal.muted));
         }
         ui.separator();
 

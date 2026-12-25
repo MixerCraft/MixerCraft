@@ -324,7 +324,10 @@ fn make_audio() -> (Box<dyn AudioBackend>, String) {
         });
         match made {
             Ok(b) => (Box::new(b), "WASAPI".into()),
-            Err(e) => mock(&format!("WASAPI unavailable: {e}")),
+            Err(e) => {
+                crate::log_error!("Couldn't open Windows audio. Details: {e}");
+                mock("Windows audio couldn't be opened")
+            }
         }
     }
     #[cfg(not(windows))]
@@ -413,7 +416,7 @@ impl MixerCraft {
         let (profiles, problems) = profile_store.load_all();
         if let Some(p) = problems.first() {
             toast = Some((
-                format!("Skipped a profile that could not be read: {p}"),
+                crate::problem::report("Skipped a profile that couldn't be read", p),
                 Instant::now(),
             ));
         }
@@ -712,7 +715,10 @@ impl MixerCraft {
 
         let tick = self.store.tick(Instant::now());
         if let SaveStatus::Failed(e) = &tick.status {
-            self.toast = Some((format!("Could not save settings: {e}"), Instant::now()));
+            self.toast = Some((
+                crate::problem::report("Couldn't save settings", e),
+                Instant::now(),
+            ));
         }
         if let Some(deadline) = tick.next_deadline {
             ctx.request_repaint_after(deadline.saturating_duration_since(Instant::now()));
@@ -1019,54 +1025,63 @@ impl MixerCraft {
         let pal = self.style.palette.clone();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
-            ui.label(
-                RichText::new(format!("Profile  {}", self.engine.profile().name))
-                    .small()
-                    .color(pal.muted),
-            );
-            ui.add_space(10.0);
-            ui.label(
-                RichText::new(format!("v{}", crate::update::CURRENT))
-                    .small()
-                    .color(pal.muted),
-            );
-            ui.add_space(10.0);
-            let (text, color) = match &self.midi_in_state {
-                ConnState::Open(n) => (format!("MIDI in: {n}"), pal.good),
-                ConnState::NoDevice(w) if w.is_empty() => {
-                    ("MIDI in: none selected".to_string(), pal.warn)
-                }
-                ConnState::NoDevice(w) => (format!("MIDI in: “{w}” not found"), pal.warn),
-                ConnState::Failed(n, _) => (format!("MIDI in: could not open “{n}”"), pal.bad),
-            };
-            ui.label(RichText::new(text).small().color(color));
-            ui.add_space(10.0);
-            ui.label(
-                RichText::new(format!(
-                    "Audio: {} · {} apps",
-                    self.audio_name,
-                    self.sessions.len()
-                ))
-                .small(),
-            );
-            ui.add_space(10.0);
-            ui.label(
-                RichText::new(
-                    self.activity
-                        .front()
-                        .map_or("no MIDI activity".to_string(), |a| format!("last: {a}")),
-                )
-                .small()
-                .color(pal.faint),
-            );
-            if let Some((msg, _)) = self
-                .toast
-                .as_ref()
-                .filter(|(_, at)| at.elapsed() < Duration::from_secs(8))
-            {
+            // The version takes the right-hand corner first; the rest fills what is left.
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.label(
+                    RichText::new(format!("v{}", crate::update::CURRENT))
+                        .small()
+                        .color(pal.muted),
+                );
                 ui.add_space(10.0);
-                ui.label(RichText::new(msg).small().color(pal.warn));
-            }
+                ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                    ui.label(
+                        RichText::new(format!("Profile  {}", self.engine.profile().name))
+                            .small()
+                            .color(pal.muted),
+                    );
+                    ui.add_space(10.0);
+                    let (text, color) = match &self.midi_in_state {
+                        ConnState::Open(n) => (format!("MIDI in: {n}"), pal.good),
+                        ConnState::NoDevice(w) if w.is_empty() => {
+                            ("MIDI in: none selected".to_string(), pal.warn)
+                        }
+                        ConnState::NoDevice(w) => (format!("MIDI in: “{w}” not found"), pal.warn),
+                        ConnState::Failed(n, _) => {
+                            (format!("MIDI in: couldn't open “{n}”"), pal.bad)
+                        }
+                    };
+                    ui.label(RichText::new(text).small().color(color));
+                    ui.add_space(10.0);
+                    ui.label(
+                        RichText::new(format!(
+                            "Audio: {} · {} apps",
+                            self.audio_name,
+                            self.sessions.len()
+                        ))
+                        .small(),
+                    );
+                    ui.add_space(10.0);
+                    ui.label(
+                        RichText::new(
+                            self.activity
+                                .front()
+                                .map_or("no MIDI activity".to_string(), |a| format!("last: {a}")),
+                        )
+                        .small()
+                        .color(pal.faint),
+                    );
+                    if let Some((msg, _)) = self
+                        .toast
+                        .as_ref()
+                        .filter(|(_, at)| at.elapsed() < Duration::from_secs(8))
+                    {
+                        ui.add_space(10.0);
+                        ui.add(
+                            egui::Label::new(RichText::new(msg).small().color(pal.warn)).truncate(),
+                        );
+                    }
+                });
+            });
         });
     }
 

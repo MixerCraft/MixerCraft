@@ -97,15 +97,15 @@ pub enum SettingKind {
 /// What is wrong with a `plugin.json`.
 #[derive(Debug, thiserror::Error, PartialEq, Eq)]
 pub enum ManifestError {
-    #[error("invalid plugin.json: {0}")]
+    #[error("The plugin's plugin.json file isn't valid (details: {0})")]
     Json(String),
     #[error("`{0}` must be 1-100 characters")]
     Length(&'static str),
-    #[error("`version` is not a valid semver version: {0}")]
+    #[error("The plugin's `version` isn't a valid version number (details: {0})")]
     Version(String),
     #[error("setting `{0}`: integer and slider settings need `min` and `max`")]
     MissingRange(String),
-    #[error("`mixercraft.minVersion` is not a valid semver version: {0}")]
+    #[error("The plugin's `mixercraft.minVersion` isn't a valid version number (details: {0})")]
     MinVersion(String),
 }
 

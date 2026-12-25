@@ -47,14 +47,14 @@ impl MixerCraft {
             self.plugins[i].stop();
         }
         let restarted = crate::update::install(&zip).and_then(|exe| {
-            std::process::Command::new(exe)
-                .spawn()
-                .map_err(|e| format!("The new version is installed but did not start: {e}"))
+            std::process::Command::new(exe).spawn().map_err(|e| {
+                crate::problem::report("The new version is installed but did not start", e)
+            })
         });
         match restarted {
             Ok(_) => self.quit(ctx),
             Err(why) => {
-                crate::log_error!("Update failed: {why}");
+                crate::log_error!("The update failed: {why}");
                 for i in running {
                     self.start_plugin(i);
                 }

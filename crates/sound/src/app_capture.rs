@@ -55,7 +55,7 @@ pub fn start(exe: &str, sink: Sink) -> Result<AppCapture, String> {
     let thread = std::thread::Builder::new()
         .name("MixerCraft-app-capture".into())
         .spawn(move || run(pid, sink, &flag, &ready_tx))
-        .map_err(|e| e.to_string())?;
+        .map_err(|e| format!("Can't start recording (details: {e})"))?;
     let capture = AppCapture {
         stop,
         thread: Some(thread),
@@ -63,9 +63,9 @@ pub fn start(exe: &str, sink: Sink) -> Result<AppCapture, String> {
     match ready_rx.recv_timeout(Duration::from_secs(5)) {
         Ok(Ok(())) => Ok(capture),
         Ok(Err(e)) => Err(format!(
-            "can't record {exe}: {e} (recording one app needs Windows 10 version 2004 or later)"
+            "Can't record {exe}. Recording one app needs Windows 10 version 2004 or later (details: {e})"
         )),
-        Err(_) => Err(format!("can't record {exe}: Windows did not answer")),
+        Err(_) => Err(format!("Can't record {exe}: Windows did not answer")),
     }
 }
 

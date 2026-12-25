@@ -1143,7 +1143,7 @@ fn the_store_page_shows_the_catalogue_and_installs_from_a_download() {
         result: Err("offline".into()),
     });
     frames(&mut app, &ctx, 2);
-    assert!(app.toast.as_ref().is_some_and(|t| t.0.contains("offline")));
+    assert!(app.toast.as_ref().is_some_and(|t| t.0.contains("Couldn't")));
     // A failed catalogue shows a message and keeps the old list.
     app.store_ui
         .inbox
