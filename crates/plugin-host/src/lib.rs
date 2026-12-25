@@ -15,4 +15,4 @@ pub mod protocol;
 pub use discover::{InstalledPlugin, discover, legacy_plugin_dir};
 pub use manifest::{Manifest, PluginKind, SettingDef, SettingKind};
 pub use process::{PluginProcess, SpawnError};
-pub use protocol::{ButtonKind, IndicatorKind, PluginEvent, ToPlugin};
+pub use protocol::{AmountSpec, ButtonKind, IndicatorKind, PluginEvent, ToPlugin};
