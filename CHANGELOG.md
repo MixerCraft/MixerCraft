@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.5.1.1
+## 0.5.2
 
 * A plugin now always receives the position a knob or fader stops at.
 
