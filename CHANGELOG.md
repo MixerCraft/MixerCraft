@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.3
+
+* The profile **Lights** tab sets what "Profile default" does: what rings and meters show, and when button lights are on.
+
 ## 0.5.2
 
 * A plugin now always receives the position a knob or fader stops at.
