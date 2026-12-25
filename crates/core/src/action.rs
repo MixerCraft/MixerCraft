@@ -227,7 +227,19 @@ pub enum Action {
     Plugin {
         plugin_id: String,
         button_id: String,
+        /// The number typed on the button, for plugin buttons that take one.
+        amount: Option<u16>,
     },
+}
+
+/// Read `<plugin id>/<button id>`.
+fn plugin(rest: &str, amount: Option<u16>) -> Action {
+    rest.split_once('/')
+        .map_or(Action::None, |(p, b)| Action::Plugin {
+            plugin_id: p.into(),
+            button_id: b.into(),
+            amount,
+        })
 }
 
 impl Action {
@@ -269,12 +281,9 @@ impl Action {
             "sound" => Action::Sound(serde_json::from_str(rest).unwrap_or_default()),
             "record" => Action::Record(serde_json::from_str(rest).unwrap_or_default()),
             "stopsounds" => Action::StopSounds,
-            "plugin" => rest
-                .split_once('/')
-                .map_or(Action::None, |(p, b)| Action::Plugin {
-                    plugin_id: p.into(),
-                    button_id: b.into(),
-                }),
+            "plugin" => plugin(rest, None),
+            // `plugin@25:...`: the number typed on the button.
+            k if k.starts_with("plugin@") => plugin(rest, k["plugin@".len()..].parse().ok()),
             _ => Action::None,
         }
     }
@@ -300,7 +309,13 @@ impl Action {
             Action::Plugin {
                 plugin_id,
                 button_id,
+                amount: None,
             } => format!("plugin:{plugin_id}/{button_id}"),
+            Action::Plugin {
+                plugin_id,
+                button_id,
+                amount: Some(n),
+            } => format!("plugin@{n}:{plugin_id}/{button_id}"),
         }
     }
 
@@ -432,6 +447,12 @@ mod tests {
             Action::Plugin {
                 plugin_id: "com.midi-mixer.obs".into(),
                 button_id: "record".into(),
+                amount: None,
+            },
+            Action::Plugin {
+                plugin_id: "com.mixercraft.keylight".into(),
+                button_id: "KEY1:d0u".into(),
+                amount: Some(25),
             },
         ];
         for a in all {
@@ -449,9 +470,12 @@ mod tests {
             Action::parse("plugin:com.x/btn"),
             Action::Plugin {
                 plugin_id: "com.x".into(),
-                button_id: "btn".into()
+                button_id: "btn".into(),
+                amount: None
             }
         );
+        let typed = Action::parse("plugin@25:com.x/btn");
+        assert_eq!(typed.encode(), "plugin@25:com.x/btn");
         assert_eq!(Action::parse(""), Action::None);
         assert_eq!(Action::parse("media:nonsense"), Action::None);
         assert_eq!(Action::parse("something:else"), Action::None);
