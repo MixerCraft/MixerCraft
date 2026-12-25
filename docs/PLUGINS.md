@@ -29,6 +29,27 @@ MIDI Mixer's fields (`id`, `name`, `version`, `author`, `type: "node"`, `main`, 
 `minVersion` stops a MixerCraft that is too old from installing a plugin they cannot run. `description` and `tags` feed the
 store search. MIDI Mixer ignores the block.
 
+## Lights
+
+MixerCraft shows a channel as a light, with a bulb in place of mute and colour knobs in place of gain and the meter,
+when both of these are true:
+
+- the plugin's `mixercraft.tags` include `light`;
+- the channel's id ends in `:bri`, `:tmp`, `:hue` or `:sat`.
+
+Give the channels of one light the same id before the colon:
+
+| Channel id | What its level sets | Shown as |
+|---|---|---|
+| `desk:bri` | Brightness | The slider |
+| `desk:tmp` | Colour temperature | **Temp** knob |
+| `desk:hue` | Hue | **Hue** knob |
+| `desk:sat` | Saturation | **Sat** knob |
+
+Add only the channels the light has. The knobs appear on the strip that controls the `:bri` channel. On that
+channel, `muted` means the light is off. A plugin that lists its tags and names its channels this way needs nothing
+else, and works the same in MIDI Mixer as before.
+
 ## Information page and data
 
 Add `PAGE.md` for the page MixerCraft shows as the plugin's Info. Store anything the plugin keeps (logins, caches)

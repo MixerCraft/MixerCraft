@@ -72,8 +72,91 @@ impl MixerCraft {
         });
     }
 
-    /// The channel's gain, 0.05..=1 (1 = the fader covers the full range).
+    /// Whether everything the channel controls is a light.
+    pub(super) fn is_light(&self, group: usize) -> bool {
+        let leaves = self.leaves(self.engine.target(group));
+        !leaves.is_empty()
+            && leaves.iter().all(|leaf| match leaf {
+                Target::Plugin {
+                    plugin_id,
+                    assignment_id,
+                } => self
+                    .plugins
+                    .iter()
+                    .find(|p| p.id() == plugin_id)
+                    .is_some_and(|p| p.is_light_channel(assignment_id)),
+                _ => false,
+            })
+    }
+
+    /// The plugin channels behind a light channel's temperature, hue or saturation knob. Empty when
+    /// the light has no such thing (or the knob is Gain).
+    pub(super) fn knob_targets(&self, group: usize, role: KnobRole) -> Vec<Target> {
+        let part = match role {
+            KnobRole::Gain => return Vec::new(),
+            KnobRole::Temperature => ":tmp",
+            KnobRole::Hue => ":hue",
+            KnobRole::Saturation => ":sat",
+        };
+        if !self.is_light(group) {
+            return Vec::new();
+        }
+        self.leaves(self.engine.target(group))
+            .into_iter()
+            .filter_map(|leaf| match leaf {
+                Target::Plugin {
+                    plugin_id,
+                    assignment_id,
+                } => {
+                    let p = self.plugins.iter().find(|p| p.id() == plugin_id)?;
+                    let assignment_id = p.light_companion(&assignment_id, part)?;
+                    Some(Target::Plugin {
+                        plugin_id,
+                        assignment_id,
+                    })
+                }
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Where one of a channel's knobs stands (0..1), or `None` if the channel does not have it.
+    pub(super) fn knob_value(&self, group: usize, role: KnobRole) -> Option<f32> {
+        if role == KnobRole::Gain {
+            return (!self.is_light(group)).then(|| self.gain_of(group));
+        }
+        match self.knob_targets(group, role).first()? {
+            Target::Plugin {
+                plugin_id,
+                assignment_id,
+            } => self
+                .plugins
+                .iter()
+                .find(|p| p.id() == plugin_id)
+                .and_then(|p| p.assignments.get(assignment_id))
+                .map(|a| a.volume),
+            _ => None,
+        }
+    }
+
+    /// Turn one of a channel's knobs. A knob the channel does not have does nothing.
+    pub(super) fn set_knob(&mut self, group: usize, role: KnobRole, value: f32) {
+        if role == KnobRole::Gain {
+            if !self.is_light(group) {
+                self.set_gain(group, value.max(0.05));
+            }
+            return;
+        }
+        for t in self.knob_targets(group, role) {
+            let _ = self.set_leaf_volume(&t, value.clamp(0.0, 1.0));
+        }
+    }
+
+    /// The channel's gain, 0.05..=1 (1 = the fader covers the full range). Lights have none.
     pub(super) fn gain_of(&self, group: usize) -> f32 {
+        if self.is_light(group) {
+            return 1.0;
+        }
         self.store
             .get()
             .mixer
@@ -229,6 +312,9 @@ impl MixerCraft {
                     errors.extend(self.set_leaf_mute(&leaf, muted).err());
                 }
             }
+            Command::SetKnob {
+                group, role, value, ..
+            } => self.set_knob(group, role, value),
             Command::ToggleAssign { group } => {
                 if self.is_locked(group) {
                     self.notify(
@@ -362,6 +448,12 @@ impl MixerCraft {
                 [acc[0].max(l.3[0]), acc[1].max(l.3[1])]
             });
             self.engine.set_state(g, v, m, r);
+            self.engine.set_light(g, self.is_light(g));
+            for role in KnobRole::ALL {
+                if let Some(value) = self.knob_value(g, role) {
+                    self.engine.set_knob(g, role, value);
+                }
+            }
             self.engine.set_meter(g, levels[0].max(levels[1]));
             if self.meters.len() <= g {
                 self.meters.resize(g + 1, [0.0; 2]);

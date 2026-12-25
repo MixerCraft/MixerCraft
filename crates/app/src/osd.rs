@@ -51,6 +51,8 @@ pub struct View<'a> {
     /// 0..=1
     pub volume: f32,
     pub muted: bool,
+    /// The channel controls a light: a bulb instead of a speaker, "OFF" instead of "MUTED".
+    pub light: bool,
 }
 
 /// A finished bitmap: premultiplied RGBA, row by row.
@@ -246,59 +248,86 @@ pub fn render(view: &View<'_>, look: &Look, scale: f32) -> Image {
     let fg = look.foreground;
     let volume = view.volume.clamp(0.0, 1.0);
 
-    // Speaker icon, crossed out while muted.
+    // A bulb for a light; otherwise a speaker, crossed out while muted.
     let (ix, iy) = (20.0 * s, 22.0 * s);
-    let mut sp = PathBuilder::new();
-    sp.move_to(ix, iy + 5.0 * s);
-    sp.line_to(ix + 5.0 * s, iy + 5.0 * s);
-    sp.line_to(ix + 11.0 * s, iy);
-    sp.line_to(ix + 11.0 * s, iy + 18.0 * s);
-    sp.line_to(ix + 5.0 * s, iy + 13.0 * s);
-    sp.line_to(ix, iy + 13.0 * s);
-    sp.close();
-    if let Some(p) = sp.finish() {
-        pm.fill_path(
-            &p,
-            &paint(fg, if view.muted { 0.5 } else { 1.0 }),
-            FillRule::Winding,
-            id,
-            None,
-        );
-    }
-    if view.muted {
-        let mut x = PathBuilder::new();
-        x.move_to(ix + 14.0 * s, iy + 4.0 * s);
-        x.line_to(ix + 24.0 * s, iy + 14.0 * s);
-        x.move_to(ix + 24.0 * s, iy + 4.0 * s);
-        x.line_to(ix + 14.0 * s, iy + 14.0 * s);
-        if let Some(p) = x.finish() {
-            let stroke = Stroke {
-                width: 2.2 * s,
-                ..Stroke::default()
-            };
-            pm.stroke_path(&p, &paint(look.accent, 1.0), &stroke, id, None);
+    if view.light {
+        // Lit in the accent colour when on; a dim outline when off.
+        let c = (ix + 11.0 * s, iy + 7.0 * s);
+        let mut glass = PathBuilder::new();
+        glass.push_circle(c.0, c.1, 7.5 * s);
+        let mut base = PathBuilder::new();
+        base.move_to(c.0 - 3.5 * s, iy + 16.0 * s);
+        base.line_to(c.0 + 3.5 * s, iy + 16.0 * s);
+        base.move_to(c.0 - 2.5 * s, iy + 19.5 * s);
+        base.line_to(c.0 + 2.5 * s, iy + 19.5 * s);
+        let stroke = Stroke {
+            width: 2.0 * s,
+            ..Stroke::default()
+        };
+        if let Some(p) = glass.finish() {
+            if view.muted {
+                pm.stroke_path(&p, &paint(fg, 0.5), &stroke, id, None);
+            } else {
+                pm.fill_path(&p, &paint(look.accent, 1.0), FillRule::Winding, id, None);
+            }
+        }
+        if let Some(p) = base.finish() {
+            let alpha = if view.muted { 0.5 } else { 1.0 };
+            pm.stroke_path(&p, &paint(fg, alpha), &stroke, id, None);
         }
     } else {
-        // Sound waves: more of them the louder it is.
-        let waves = if volume > 0.66 {
-            2
-        } else if volume > 0.05 {
-            1
-        } else {
-            0
-        };
-        for n in 0..waves {
-            let r = (7.0 + 5.0 * n as f32) * s;
-            let c = (ix + 13.0 * s, iy + 9.0 * s);
-            let mut a = PathBuilder::new();
-            a.move_to(c.0 + r * 0.5, c.1 - r * 0.8);
-            a.quad_to(c.0 + r * 1.15, c.1, c.0 + r * 0.5, c.1 + r * 0.8);
-            if let Some(p) = a.finish() {
+        let mut sp = PathBuilder::new();
+        sp.move_to(ix, iy + 5.0 * s);
+        sp.line_to(ix + 5.0 * s, iy + 5.0 * s);
+        sp.line_to(ix + 11.0 * s, iy);
+        sp.line_to(ix + 11.0 * s, iy + 18.0 * s);
+        sp.line_to(ix + 5.0 * s, iy + 13.0 * s);
+        sp.line_to(ix, iy + 13.0 * s);
+        sp.close();
+        if let Some(p) = sp.finish() {
+            pm.fill_path(
+                &p,
+                &paint(fg, if view.muted { 0.5 } else { 1.0 }),
+                FillRule::Winding,
+                id,
+                None,
+            );
+        }
+        if view.muted {
+            let mut x = PathBuilder::new();
+            x.move_to(ix + 14.0 * s, iy + 4.0 * s);
+            x.line_to(ix + 24.0 * s, iy + 14.0 * s);
+            x.move_to(ix + 24.0 * s, iy + 4.0 * s);
+            x.line_to(ix + 14.0 * s, iy + 14.0 * s);
+            if let Some(p) = x.finish() {
                 let stroke = Stroke {
-                    width: 1.8 * s,
+                    width: 2.2 * s,
                     ..Stroke::default()
                 };
-                pm.stroke_path(&p, &paint(fg, 0.9), &stroke, id, None);
+                pm.stroke_path(&p, &paint(look.accent, 1.0), &stroke, id, None);
+            }
+        } else {
+            // Sound waves: more of them the louder it is.
+            let waves = if volume > 0.66 {
+                2
+            } else if volume > 0.05 {
+                1
+            } else {
+                0
+            };
+            for n in 0..waves {
+                let r = (7.0 + 5.0 * n as f32) * s;
+                let c = (ix + 13.0 * s, iy + 9.0 * s);
+                let mut a = PathBuilder::new();
+                a.move_to(c.0 + r * 0.5, c.1 - r * 0.8);
+                a.quad_to(c.0 + r * 1.15, c.1, c.0 + r * 0.5, c.1 + r * 0.8);
+                if let Some(p) = a.finish() {
+                    let stroke = Stroke {
+                        width: 1.8 * s,
+                        ..Stroke::default()
+                    };
+                    pm.stroke_path(&p, &paint(fg, 0.9), &stroke, id, None);
+                }
             }
         }
     }
@@ -307,7 +336,7 @@ pub fn render(view: &View<'_>, look: &Look, scale: f32) -> Image {
     if let Some(font) = font() {
         let right = w as f32 - 20.0 * s;
         let readout = if view.muted {
-            "MUTED".to_string()
+            if view.light { "OFF" } else { "MUTED" }.to_string()
         } else {
             format!("{:.0}%", volume * 100.0)
         };
@@ -667,6 +696,7 @@ mod tests {
                         name: "A rather long application name that has to be cut short somewhere",
                         volume: v,
                         muted,
+                        light: false,
                     },
                     &look(),
                     scale,
@@ -699,6 +729,7 @@ mod tests {
                     name: "Spotify",
                     volume: v,
                     muted: m,
+                    light: false,
                 },
                 &look(),
                 2.0,
@@ -717,6 +748,7 @@ mod tests {
                     name: "x",
                     volume: v,
                     muted: false,
+                    light: false,
                 },
                 &look(),
                 1.0,

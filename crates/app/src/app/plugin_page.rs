@@ -200,6 +200,71 @@ impl MixerCraft {
         });
     }
 
+    /// Delete a stopped plugin's folder. Its settings stay, in case it is installed again.
+    pub(super) fn delete_plugin(&mut self, id: &str) {
+        let Some(i) = self.plugins.iter().position(|p| p.id() == id) else {
+            return;
+        };
+        if self.plugins[i].is_running() {
+            return self.notify("Deactivate the plugin first".into());
+        }
+        let name = self.plugins[i].installed.manifest.name.clone();
+        let dir = self.plugins[i].installed.dir.clone();
+        // Only ever a folder directly inside MixerCraft's own Plugins folder.
+        if dir.parent() != Some(self.paths.plugins.as_path()) {
+            return self.notify(format!("“{name}” is not in the Plugins folder"));
+        }
+        if let Err(e) = std::fs::remove_dir_all(&dir) {
+            crate::log_warn!("Could not delete {}: {e}", dir.display());
+            return self.notify(format!("Could not delete “{name}”: {e}"));
+        }
+        crate::log_info!("Deleted the plugin {id}");
+        self.set_plugin_enabled(id, false);
+        self.reload_plugins();
+        self.notify(format!("Deleted “{name}”"));
+    }
+
+    /// Ask before deleting a plugin.
+    pub(super) fn confirm_plugin_delete_modal(&mut self, ui: &mut egui::Ui) {
+        let Some(id) = self.confirm_plugin_delete.clone() else {
+            return;
+        };
+        let Some(p) = self.plugins.iter().find(|p| p.id() == id) else {
+            self.confirm_plugin_delete = None;
+            return;
+        };
+        let name = p.installed.manifest.name.clone();
+        let pal = self.style.palette.clone();
+        let (mut confirmed, mut cancelled) = (false, false);
+        let modal =
+            egui::Modal::new(ui.make_persistent_id("confirm_plugin_delete")).show(ui.ctx(), |ui| {
+                ui.set_width(380.0);
+                ui.heading("Delete this plugin?");
+                ui.add_space(6.0);
+                ui.label(format!("“{name}” will be removed from the Plugins folder."));
+                ui.label(
+                    RichText::new(
+                        "Its settings are kept, so they are there if you install it again.",
+                    )
+                    .small()
+                    .color(pal.muted),
+                );
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    let delete = egui::Button::new(RichText::new("Delete").color(pal.on_accent))
+                        .fill(pal.bad);
+                    confirmed = ui.add(delete).clicked();
+                    cancelled = ui.button("Cancel").clicked();
+                });
+            });
+        if confirmed {
+            self.confirm_plugin_delete = None;
+            self.delete_plugin(&id);
+        } else if cancelled || modal.should_close() {
+            self.confirm_plugin_delete = None;
+        }
+    }
+
     /// Handle a file dropped on the window.
     pub(super) fn install_dropped(&mut self, path: &Path) {
         let ext = path
@@ -280,6 +345,14 @@ impl MixerCraft {
                 } else if ui.button("Activate").clicked() {
                     self.start_plugin(i);
                     self.set_plugin_enabled(&id, true);
+                }
+                if ui
+                    .add_enabled(!running, egui::Button::new("Delete…"))
+                    .on_hover_text("Remove this plugin from MixerCraft")
+                    .on_disabled_hover_text("Deactivate the plugin first")
+                    .clicked()
+                {
+                    self.confirm_plugin_delete = Some(id.clone());
                 }
             });
         });

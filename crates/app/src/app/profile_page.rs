@@ -786,6 +786,17 @@ impl MixerCraft {
                         changed |= multi_select(ui, "vol_i", &indicators, &mut g.volume_indicators);
                         ui.end_row();
 
+                        for role in KnobRole::ALL {
+                            ui.label(role.label()).on_hover_text(match role {
+                                KnobRole::Gain => "Turns the channel's gain (sound channels)",
+                                _ => "Sets this on a light channel",
+                            });
+                            changed |=
+                                multi_select(ui, role.label(), &faders, g.knobs.get_mut(role));
+                            ui.label("");
+                            ui.end_row();
+                        }
+
                         ui.label("Peak meter");
                         ui.label(RichText::new("You can't control this").weak());
                         changed |=

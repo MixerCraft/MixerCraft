@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.6
+
+* A channel that controls a light has a centred slider, no meter or gain, and **Temp**, **Hue** and **Sat** knobs.
+* The **M** button is now a speaker, crossed out while muted. On a light it is a bulb that shows on or off.
+* A profile can give gain, temperature, hue and saturation their own faders or knobs, on its **Groups** tab.
+* **Delete…** on the Plugins page removes a plugin once it is deactivated.
+
 ## 0.5.5
 
 * The plugin store shows each plugin's icon.

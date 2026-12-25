@@ -432,7 +432,93 @@ impl MixerCraft {
         }
     }
 
-    /// One mixer channel: name, selector, fader with level meter, gain, and mute / assign / lock.
+    /// Gain: scales the range the fader covers.
+    fn gain_knob(&mut self, ui: &mut egui::Ui, g: usize, gain: f32) {
+        use crate::channel;
+        let pal = self.style.palette.clone();
+        ui.horizontal(|ui| {
+            ui.add_space(((STRIP_W - 84.0) / 2.0).max(0.0));
+            let look = channel::Knob {
+                size: 34.0,
+                min: 0.05,
+                default: Some(1.0),
+                tint: pal.accent,
+                hover: "Gain: drag, scroll, or double-click to reset",
+            };
+            if let Some(v) = channel::knob(ui, ui.make_persistent_id(("gain", g)), gain, look, &pal)
+            {
+                self.set_gain(g, v);
+            }
+            ui.vertical(|ui| {
+                ui.add_space(6.0);
+                ui.label(RichText::new("Gain").small().color(pal.muted));
+                ui.label(RichText::new(format!("{:.0}%", gain * 100.0)).small());
+            });
+        });
+    }
+
+    /// A light's temperature, hue and saturation, for those it has.
+    fn light_knobs(&mut self, ui: &mut egui::Ui, g: usize) {
+        use crate::channel;
+        let pal = self.style.palette.clone();
+        let knobs: Vec<(KnobRole, f32)> =
+            [KnobRole::Temperature, KnobRole::Hue, KnobRole::Saturation]
+                .into_iter()
+                .filter_map(|role| Some((role, self.knob_value(g, role)?)))
+                .collect();
+        const SIZE: f32 = 30.0;
+        const CELL: f32 = 34.0;
+        const GAP: f32 = 4.0;
+        // As tall as the gain knob's row, so cards of both kinds line up.
+        ui.allocate_ui(egui::vec2(STRIP_W, 44.0), |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = GAP;
+                let total = knobs.len() as f32 * (CELL + GAP) - GAP;
+                ui.add_space(((STRIP_W - total) / 2.0).max(0.0));
+                for (role, value) in knobs {
+                    ui.allocate_ui(egui::vec2(CELL, 44.0), |ui| {
+                        ui.vertical_centered(|ui| {
+                            ui.spacing_mut().item_spacing.y = 0.0;
+                            let (short, tint, hover) = match role {
+                                // Warm at the bottom of its travel, cool at the top.
+                                KnobRole::Temperature => (
+                                    "Temp",
+                                    Color32::from_rgb(255, 160, 60)
+                                        .lerp_to_gamma(Color32::from_rgb(150, 205, 255), value),
+                                    format!("Temperature: {:.0}% (warm to cool)", value * 100.0),
+                                ),
+                                KnobRole::Hue => (
+                                    "Hue",
+                                    egui::ecolor::Hsva::new(value.min(0.999), 0.85, 1.0, 1.0)
+                                        .into(),
+                                    format!("Hue: {:.0}°", value * 360.0),
+                                ),
+                                _ => (
+                                    "Sat",
+                                    pal.accent,
+                                    format!("Saturation: {:.0}%", value * 100.0),
+                                ),
+                            };
+                            let look = channel::Knob {
+                                size: SIZE,
+                                min: 0.0,
+                                default: None,
+                                tint,
+                                hover: &hover,
+                            };
+                            let id = ui.make_persistent_id(("light knob", g, role));
+                            if let Some(v) = channel::knob(ui, id, value, look, &pal) {
+                                self.set_knob(g, role, v);
+                            }
+                            ui.label(RichText::new(short).size(10.0).color(pal.muted));
+                        });
+                    });
+                }
+            });
+        });
+    }
+
+    /// One mixer channel: name, selector, fader with level meter and gain (a light: fader and its own knobs), and mute / lock / settings.
     pub(super) fn strip(&mut self, ui: &mut egui::Ui, g: usize, cmds: &mut Vec<Command>) {
         use crate::channel;
         let pal = self.style.palette.clone();
@@ -457,7 +543,10 @@ impl MixerCraft {
         let rgb = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
         let (assigned_col, muted_col, locked_col) =
             (rgb(cols.assigned), rgb(cols.muted), rgb(cols.locked));
-        let border = if assigned && muted {
+        // A light's strip: no meter or gain, its own knobs, and "muted" means off.
+        let light = self.is_light(g);
+        let muted_look = muted && !light;
+        let border = if assigned && muted_look {
             muted_col
         } else if locked {
             locked_col
@@ -534,7 +623,11 @@ impl MixerCraft {
                     ui.add_space(8.0);
 
                     // Fader, left/right level meters and readout, centred in the card.
-                    let total = channel::FADER_W + 8.0 + channel::METER_W;
+                    let total = if light {
+                        channel::FADER_W
+                    } else {
+                        channel::FADER_W + 8.0 + channel::METER_W
+                    };
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         ui.add_space(((STRIP_W - total) / 2.0).max(0.0));
@@ -552,41 +645,36 @@ impl MixerCraft {
                                 volume: v,
                             });
                         }
-                        channel::stereo_meter(
-                            ui,
-                            ui.make_persistent_id(("meter", g)),
-                            levels,
-                            assigned && active,
-                            &pal,
-                        );
+                        if !light {
+                            channel::stereo_meter(
+                                ui,
+                                ui.make_persistent_id(("meter", g)),
+                                levels,
+                                assigned && active,
+                                &pal,
+                            );
+                        }
                     });
                     ui.add_space(4.0);
-                    ui.label(
-                        RichText::new(format!("{:.0}%", volume * 100.0))
-                            .strong()
-                            .color(if assigned { pal.text } else { pal.faint }),
-                    );
+                    let readout = if light && muted {
+                        "Off".to_string()
+                    } else {
+                        format!("{:.0}%", volume * 100.0)
+                    };
+                    ui.label(RichText::new(readout).strong().color(
+                        if assigned && !(light && muted) {
+                            pal.text
+                        } else {
+                            pal.faint
+                        },
+                    ));
                     ui.add_space(2.0);
 
-                    // Gain: scales the range the fader covers.
-                    ui.horizontal(|ui| {
-                        ui.add_space(((STRIP_W - 84.0) / 2.0).max(0.0));
-                        if let Some(v) = channel::knob(
-                            ui,
-                            ui.make_persistent_id(("gain", g)),
-                            gain,
-                            0.05,
-                            1.0,
-                            &pal,
-                        ) {
-                            self.set_gain(g, v);
-                        }
-                        ui.vertical(|ui| {
-                            ui.add_space(6.0);
-                            ui.label(RichText::new("Gain").small().color(pal.muted));
-                            ui.label(RichText::new(format!("{:.0}%", gain * 100.0)).small());
-                        });
-                    });
+                    if light {
+                        self.light_knobs(ui, g);
+                    } else {
+                        self.gain_knob(ui, g, gain);
+                    }
                     ui.add_space(4.0);
 
                     // Mute | lock | settings.
@@ -595,7 +683,12 @@ impl MixerCraft {
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 3.0;
                         ui.add_space(((STRIP_W - total) / 2.0).max(0.0));
-                        if channel::mute_button(ui, muted, assigned, btn, &pal) {
+                        let kind = if light {
+                            channel::MuteKind::Light(assigned_col)
+                        } else {
+                            channel::MuteKind::Sound
+                        };
+                        if channel::mute_button(ui, muted, assigned, kind, btn, &pal) {
                             cmds.push(Command::ToggleMute {
                                 group: g,
                                 target: target.clone(),
@@ -624,15 +717,17 @@ impl MixerCraft {
             );
             let colour = if !assigned {
                 pal.divider
-            } else if muted {
+            } else if muted_look {
                 muted_col
+            } else if light && muted {
+                pal.divider
             } else if active {
                 assigned_col
             } else {
                 assigned_col.gamma_multiply(0.6)
             };
             ui.painter().rect_filled(bar, 2.0, colour);
-            if assigned && (muted || active) {
+            if assigned && (muted_look || (active && !muted)) {
                 ui.painter().rect_filled(
                     bar.expand2(egui::vec2(0.0, 3.0)),
                     4.0,

@@ -8,7 +8,9 @@
 
 use crate::config::LightDefaults;
 use crate::midi::{MidiAddress, MidiKind};
-use crate::profile::{Button, Control, ControlKind, Fader, Group, Indicator, Profile, Relative};
+use crate::profile::{
+    Button, Control, ControlKind, Fader, Group, Indicator, KnobRole, Knobs, Profile, Relative,
+};
 use indexmap::IndexMap;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
@@ -93,6 +95,9 @@ struct RawGroup {
     run: Vec<String>,
     #[serde(rename = "runIndicators")]
     run_indicators: Vec<String>,
+    /// MixerCraft's own addition; MIDI Mixer ignores it.
+    #[serde(rename = "mixercraftKnobs")]
+    knobs: Knobs,
 }
 
 /// Read a MIDI message type name.
@@ -212,7 +217,12 @@ pub fn import(json: &str) -> Result<Import, ImportError> {
                 })
                 .collect()
         };
+        let mut knobs = Knobs::default();
+        for role in KnobRole::ALL {
+            *knobs.get_mut(role) = keep(g.knobs.get(role).clone(), "knob");
+        }
         groups.push(Group {
+            knobs,
             id,
             name: g.name.clone(),
             volume: keep(g.faders, "volume"),
@@ -301,15 +311,16 @@ pub fn export(profile: &Profile) -> String {
     }
     let mut groups = Map::new();
     for g in &profile.groups {
-        groups.insert(
-            g.id.clone(),
-            json!({
+        let mut group = json!({
                 "name": g.name, "faders": g.volume, "indicators": g.volume_indicators, "meters": g.meter_indicators,
                 "mute": g.mute, "muteIndicators": g.mute_indicators,
                 "assign": g.assign, "assignIndicators": g.assign_indicators,
                 "run": g.run, "runIndicators": g.run_indicators,
-            }),
-        );
+        });
+        if g.knobs != Knobs::default() {
+            group["mixercraftKnobs"] = json!(g.knobs);
+        }
+        groups.insert(g.id.clone(), group);
     }
     let mut root = Map::new();
     root.insert("name".into(), json!(profile.name));
@@ -570,6 +581,17 @@ mod tests {
                 }
             }
         }
+    }
+
+    #[test]
+    fn extra_knobs_survive_a_round_trip_and_are_left_out_when_unused() {
+        let sample = include_str!("../tests/fixtures/x-touch-mini.json");
+        let mut p = import(sample).unwrap().profile;
+        assert!(!export(&p).contains("mixercraftKnobs"));
+        p.groups[0].knobs.hue = p.groups[1].volume.clone();
+        let back = import(&export(&p)).unwrap();
+        assert!(back.warnings.is_empty(), "{:?}", back.warnings);
+        assert_eq!(back.profile.groups[0].knobs, p.groups[0].knobs);
     }
 
     #[test]

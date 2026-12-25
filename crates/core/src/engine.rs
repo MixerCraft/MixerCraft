@@ -7,7 +7,7 @@ use crate::config::{
     ButtonConfig, ButtonMode, FaderConfig, Feed, FeedConfig, LightMode, OutputMode, Pickup,
 };
 use crate::midi::{MidiAddress, MidiKind, MidiMessage, encode};
-use crate::profile::{ButtonRole, ControlKind, IndicatorRole, Profile};
+use crate::profile::{ButtonRole, ControlKind, IndicatorRole, KnobRole, Profile};
 use std::collections::{HashMap, HashSet};
 
 /// What a group is currently assigned to.
@@ -79,6 +79,13 @@ pub enum Command {
         group: usize,
         target: Target,
     },
+    /// One of the channel's extra knobs moved.
+    SetKnob {
+        group: usize,
+        role: KnobRole,
+        target: Target,
+        value: f32,
+    },
     /// Un-assign when assigned, otherwise assign to whatever has focus.
     ToggleAssign {
         group: usize,
@@ -115,6 +122,19 @@ struct GroupState {
     last_fader: Option<f32>,
     /// Whether the physical fader currently "owns" the volume.
     engaged: bool,
+    /// The extra knobs, by `KnobRole`.
+    knobs: [KnobState; 4],
+    /// The target is a light: its mute lights show "on" rather than "muted".
+    light: bool,
+}
+
+/// One of a channel's extra knobs.
+#[derive(Debug, Clone, Copy, Default)]
+struct KnobState {
+    value: f32,
+    /// Where the physical knob was last, and whether it has picked up the value.
+    last: Option<f32>,
+    engaged: bool,
 }
 
 /// What an incoming MIDI message is connected to.
@@ -127,6 +147,11 @@ enum InBind {
     Button {
         group: usize,
         role: ButtonRole,
+        control: usize,
+    },
+    Knob {
+        group: usize,
+        role: KnobRole,
         control: usize,
     },
     Generic {
@@ -256,6 +281,22 @@ impl Engine {
                             group: gi,
                             control: ci,
                         });
+                }
+            }
+            for role in KnobRole::ALL {
+                for id in g.knobs.get(role) {
+                    if let Some(&ci) = by_id.get(id.as_str())
+                        && matches!(p.controls[ci].kind, ControlKind::Fader(_))
+                    {
+                        inputs
+                            .entry(p.controls[ci].address)
+                            .or_default()
+                            .push(InBind::Knob {
+                                group: gi,
+                                role,
+                                control: ci,
+                            });
+                    }
                 }
             }
             for role in [ButtonRole::Mute, ButtonRole::Assign, ButtonRole::Run] {
@@ -508,6 +549,16 @@ impl Engine {
                     "{} → {} volume",
                     self.profile.controls[control].name, self.profile.groups[group].name
                 ),
+                InBind::Knob {
+                    group,
+                    role,
+                    control,
+                } => format!(
+                    "{} → {} {}",
+                    self.profile.controls[control].name,
+                    self.profile.groups[group].name,
+                    role.label().to_lowercase()
+                ),
                 InBind::Button { group, role, .. } => format!(
                     "{} {}",
                     self.profile.groups[group].name,
@@ -564,6 +615,9 @@ impl Engine {
             s.target = target;
             // A new target has its own volume; the fader must re-engage.
             s.engaged = !self.pickup;
+            for k in &mut s.knobs {
+                k.engaged = !self.pickup;
+            }
         }
     }
 
@@ -576,6 +630,20 @@ impl Engine {
         s.volume = volume.clamp(0.0, 1.0);
         s.muted = muted;
         s.running = running;
+    }
+
+    /// Report the value (0..1) behind one of a channel's extra knobs.
+    pub fn set_knob(&mut self, group: usize, role: KnobRole, value: f32) {
+        if let Some(s) = self.state.get_mut(group) {
+            s.knobs[role as usize].value = value.clamp(0.0, 1.0);
+        }
+    }
+
+    /// Say that a channel controls a light. Its mute lights then show that it is on.
+    pub fn set_light(&mut self, group: usize, light: bool) {
+        if let Some(s) = self.state.get_mut(group) {
+            s.light = light;
+        }
     }
 
     /// Whether a group's target exists right now. An unassigned group, or one whose app has closed,
@@ -617,6 +685,20 @@ impl Engine {
                             group,
                             target: self.state[group].target.clone(),
                             volume,
+                        });
+                    }
+                }
+                InBind::Knob {
+                    group,
+                    role,
+                    control,
+                } => {
+                    if let Some(value) = self.knob_moved(group, role, control, raw) {
+                        out.push(Command::SetKnob {
+                            group,
+                            role,
+                            target: self.state[group].target.clone(),
+                            value,
                         });
                     }
                 }
@@ -722,6 +804,49 @@ impl Engine {
         }
     }
 
+    /// Like [`Engine::fader_moved`] for an extra knob: straight through, with no curve.
+    fn knob_moved(
+        &mut self,
+        group: usize,
+        role: KnobRole,
+        control: usize,
+        raw: u16,
+    ) -> Option<f32> {
+        let c = &self.profile.controls[control];
+        let ControlKind::Fader(fader) = &c.kind else {
+            return None;
+        };
+        let pickup = match self.fader_cfg.get(&c.id).map(|f| f.pickup) {
+            Some(Pickup::On) => true,
+            Some(Pickup::Off) => false,
+            _ => self.pickup,
+        };
+        let (kind, fader) = (c.address.kind, fader.clone());
+        let s = &mut self.state[group];
+        if s.target == Target::Unassigned {
+            return None;
+        }
+        let k = &mut s.knobs[role as usize];
+        if let Some(rel) = fader.relative {
+            let ticks = rel.ticks(raw)?;
+            k.value = (k.value + ticks as f32 / f32::from(rel.steps.max(1))).clamp(0.0, 1.0);
+            return Some(k.value);
+        }
+        let (lo, hi) = fader.range(kind);
+        let span = f32::from(hi.saturating_sub(lo).max(1));
+        let value = ((f32::from(raw) - f32::from(lo)) / span).clamp(0.0, 1.0);
+        let previous = k.last.replace(value);
+        let reached = (value - k.value).abs() <= PICKUP_WINDOW;
+        let crossed = previous.is_some_and(|p| (p - k.value) * (value - k.value) <= 0.0);
+        if !pickup || k.engaged || reached || crossed {
+            k.engaged = true;
+            k.value = value;
+            Some(value)
+        } else {
+            None
+        }
+    }
+
     /// Everything the device should currently show, for every indicator the profile defines.
     pub fn feedback(&self) -> Vec<Feedback> {
         self.indicators
@@ -795,8 +920,9 @@ impl Engine {
                                 // A mute, assign or run light: the state it shows by default, or
                                 // whatever the button's light setting asks for.
                                 let (state, mapped, needs_active) = match role {
+                                    // A muted light is one that is off.
                                     IndicatorRole::Mute => {
-                                        (s.muted, s.target != Target::Unassigned, true)
+                                        (s.muted != s.light, s.target != Target::Unassigned, true)
                                     }
                                     IndicatorRole::Run => {
                                         (s.running, s.target != Target::Unassigned, true)
@@ -892,6 +1018,47 @@ mod tests {
         assert!((v2 - (volume - 3.0 / 127.0)).abs() < 1e-5);
         // Values that are neither up nor down are ignored.
         assert!(e.handle_midi(cc(0, 16, 64)).is_empty());
+    }
+
+    #[test]
+    fn a_second_knob_drives_only_its_own_role() {
+        // The second knob of the controller also turns the first channel's gain and temperature.
+        let mut p = mmprofile::import(SAMPLE).unwrap().profile;
+        let knob = p.groups[1].volume[0].clone();
+        p.groups[0].knobs.gain = vec![knob.clone()];
+        p.groups[0].knobs.temperature = vec![knob];
+        p.groups[1].volume.clear();
+        let mut e = Engine::new(p);
+        e.set_target(0, app("spotify.exe"));
+        e.set_knob(0, KnobRole::Gain, 0.5);
+        e.set_knob(0, KnobRole::Temperature, 0.2);
+        let out = e.handle_midi(cc(0, 17, 1));
+        let values: Vec<(KnobRole, f32)> = out
+            .iter()
+            .filter_map(|c| match c {
+                Command::SetKnob { role, value, .. } => Some((*role, *value)),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(values.len(), 2, "{out:?}");
+        assert!((values[0].1 - (0.5 + 1.0 / 127.0)).abs() < 1e-5);
+        assert!((values[1].1 - (0.2 + 1.0 / 127.0)).abs() < 1e-5);
+    }
+
+    #[test]
+    fn a_light_channels_mute_light_shows_that_it_is_on() {
+        let mut e = engine();
+        e.set_target(0, app("lamp"));
+        e.set_active(0, true);
+        let lights = |e: &Engine| e.feedback();
+        e.set_state(0, 0.5, true, true);
+        let muted_sound = lights(&e);
+        e.set_state(0, 0.5, false, true);
+        let playing_sound = lights(&e);
+        assert_ne!(muted_sound, playing_sound);
+        // As a light, "not muted" (on) lights what "muted" lights for sound.
+        e.set_light(0, true);
+        assert_eq!(lights(&e), muted_sound);
     }
 
     #[test]
