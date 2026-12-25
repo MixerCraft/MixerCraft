@@ -1212,6 +1212,46 @@ fn start_options_are_read_before_the_window_exists() {
     let _ = std::fs::remove_dir_all(root);
 }
 
+#[test]
+fn a_window_that_starts_minimised_is_told_again_after_it_is_first_drawn() {
+    for (tray, wanted) in [
+        (true, egui::ViewportCommand::Visible(false)),
+        (false, egui::ViewportCommand::Minimized(true)),
+    ] {
+        let root = temp_root(if tray { "start-tray" } else { "start-taskbar" });
+        let paths = Paths::under(root.clone());
+        paths.ensure();
+        std::fs::write(
+            paths.settings.join("config.toml"),
+            format!("[general]\nstart_minimized = true\ntray_on_close = {tray}\n"),
+        )
+        .unwrap();
+        let mut app = MixerCraft::build(paths);
+        let ctx = egui::Context::default();
+        // The second frame matters: the window is shown after the first one is painted.
+        for frame in 0..3 {
+            let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+                app.window_policy(ui.ctx());
+            });
+            out.textures_delta.clear();
+            let commands = &out.viewport_output[&egui::ViewportId::ROOT].commands;
+            assert!(commands.contains(&wanted), "frame {frame}: {commands:?}");
+        }
+        // Opening it from the tray ends that.
+        app.show_window(&ctx);
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            app.window_policy(ui.ctx());
+        });
+        out.textures_delta.clear();
+        assert!(
+            !out.viewport_output[&egui::ViewportId::ROOT]
+                .commands
+                .contains(&wanted)
+        );
+        let _ = std::fs::remove_dir_all(root);
+    }
+}
+
 // ---------- plugin store ----------
 
 use crate::app::store_page::CatalogState;
