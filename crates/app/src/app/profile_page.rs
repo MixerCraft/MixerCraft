@@ -388,6 +388,22 @@ impl MixerCraft {
                         self.reload_plugins();
                     }
                 });
+                ui.horizontal(|ui| {
+                    if ui
+                        .add_enabled(
+                            !self.plugin_updates.checking && !self.plugins.is_empty(),
+                            egui::Button::new("Check for updates"),
+                        )
+                        .on_hover_text("Look in the plugin store for newer versions")
+                        .clicked()
+                    {
+                        let ctx = ui.ctx().clone();
+                        self.check_plugin_updates(&ctx, true);
+                    }
+                    if self.plugin_updates.checking {
+                        ui.spinner();
+                    }
+                });
                 if ui
                     .button("Browse the plugin store")
                     .on_hover_text("Find and install plugins")

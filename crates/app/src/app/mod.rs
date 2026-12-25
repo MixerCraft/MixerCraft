@@ -299,6 +299,8 @@ pub struct MixerCraft {
     first_frame: bool,
     /// New-version checks, downloads and the "Update available" window.
     updater: crate::update::Updater,
+    /// The check for newer versions of installed plugins, and its window.
+    plugin_updates: plugin_updates::PluginUpdates,
 }
 
 /// Open Windows audio, falling back to a stand-in (with its reason) where that is not possible.
@@ -377,6 +379,7 @@ mod devices;
 mod mixer_page;
 mod plugin_page;
 mod plugin_store;
+mod plugin_updates;
 mod profile_page;
 mod settings;
 mod shell;
@@ -545,6 +548,7 @@ impl MixerCraft {
             toast,
             first_frame: true,
             updater: crate::update::Updater::new(),
+            plugin_updates: Default::default(),
         };
         // Started hidden (see main): remember it, so the tray's Open brings the window back.
         let start = crate::prefs::peek_startup(&app.paths.settings);
@@ -678,6 +682,7 @@ impl MixerCraft {
         self.sync_route();
         self.poll_sound();
         self.poll_updates(ctx);
+        self.poll_plugin_updates(ctx);
         let mut notes = Vec::new();
         for p in &mut self.plugins {
             notes.extend(p.poll());
@@ -780,6 +785,7 @@ impl MixerCraft {
         self.sound_editor_window(ui);
         self.midi_mixer_import_window(ui);
         self.update_window(ui);
+        self.plugin_update_window(ui);
         if self.first_frame {
             self.first_frame = false;
             diag::step("first frame drawn");

@@ -120,9 +120,11 @@ impl MixerCraft {
                     let _ = std::fs::write(self.paths.settings.join(PLUGIN_CACHE_FILE), raw);
                     self.store_ui.plugins.catalog = Some(catalog);
                     self.store_ui.plugins.state = CatalogState::Ready;
+                    self.plugin_check_finished(None);
                 }
                 Msg::PluginCatalog(Err(e)) => {
                     diag::step(&format!("plugin store: {e}"));
+                    self.plugin_check_finished(Some(&e));
                     self.store_ui.plugins.state = CatalogState::Failed(e);
                 }
                 Msg::Plugin { info, result } => self.finish_plugin_install(&info, result),
