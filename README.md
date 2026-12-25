@@ -112,6 +112,12 @@ included), and its own plugins can also add screens inside the app. Install them
 `.mc` or `.midiMixerPlugin` file. The plugin collection lives at
 **[MixerCraft-Plugins](https://github.com/MixerCraft/MixerCraft-Plugins)**.
 
+### Key Lights plugin
+
+Available from the plugin collection. Controls Elgato Key Lights and Light Strips: knobs set brightness and
+temperature (hue and saturation on strips), buttons switch lights on and off or step them up and down, and its
+**Lights** tab controls every light.
+
 ### Example: the Discord plugin
 
 Included and ready to set up.
