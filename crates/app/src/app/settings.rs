@@ -737,7 +737,7 @@ impl MixerCraft {
                             ui.label(RichText::new("unmapped").small().color(pal.warn));
                         } else {
                             ui.label(
-                                RichText::new(format!("→ {}", line.mapped.join(", ")))
+                                RichText::new(format!("› {}", line.mapped.join(", ")))
                                     .small()
                                     .color(pal.good),
                             );

@@ -1,5 +1,7 @@
 //! App-side state for each installed plugin: process, assignments it published, logs, stats.
 
+use crate::picker::{self, Place};
+use mixercraft_core::profile::KnobRole;
 use mixercraft_plugin_host::manifest::SettingKind;
 use mixercraft_plugin_host::{
     AmountSpec, ButtonKind, IndicatorKind, InstalledPlugin, PluginEvent, PluginProcess, ToPlugin,
@@ -30,6 +32,8 @@ pub struct PluginAssignment {
     pub assigned: bool,
     pub running: bool,
     pub throttle_ms: u32,
+    /// The order the plugin offered things in, which the lists keep.
+    pub order: u32,
     last_sent: Option<Instant>,
     /// The newest fader position still waiting for the throttle to allow it.
     unsent: Option<f32>,
@@ -42,6 +46,8 @@ pub struct ButtonType {
     pub active: bool,
     /// The number the button asks for, if it takes one.
     pub amount: Option<AmountSpec>,
+    /// The order the plugin offered things in, which the lists keep.
+    pub order: u32,
 }
 
 /// A plugin's memory and processor use.
@@ -71,6 +77,12 @@ pub struct PluginEntry {
     pub status_text: BTreeMap<String, String>,
     /// The plugin's own info page (`PAGE.md`, else `README.md`).
     pub page: Option<String>,
+    /// The sub-menu (and short name) the plugin put each assignment or button type in, by id.
+    pub groups: BTreeMap<String, picker::Given>,
+    /// How many things the plugin has offered, to keep them in that order.
+    offered: u32,
+    /// A setting was changed while the plugin was running, so it has not seen it yet.
+    pub settings_changed: bool,
     /// Screens (sub-menus) the plugin published, by id.
     pub screens: BTreeMap<String, crate::screen_ui::ScreenState>,
     process: Option<PluginProcess>,
@@ -92,6 +104,9 @@ impl PluginEntry {
             button_types: BTreeMap::new(),
             status_text: BTreeMap::new(),
             page,
+            groups: BTreeMap::new(),
+            offered: 0,
+            settings_changed: false,
             screens: BTreeMap::new(),
             process: None,
         }
@@ -123,6 +138,45 @@ impl PluginEntry {
         self.assignments.contains_key(&id).then_some(id)
     }
 
+    /// Where each of `ids` (with its full name) sits in this plugin's sub-menu: what the plugin said,
+    /// or else worked out from the names.
+    pub fn places<'a>(&self, items: impl IntoIterator<Item = (&'a str, &'a str)>) -> Vec<Place> {
+        let items: Vec<(&str, Option<&picker::Given>)> = items
+            .into_iter()
+            .map(|(id, name)| (name, self.groups.get(id)))
+            .collect();
+        picker::places(&items)
+    }
+
+    /// The plugin's channels as the strips on its screens show them.
+    pub fn strip_channels(&self) -> BTreeMap<String, crate::screen_ui::StripChannel> {
+        self.assignments
+            .iter()
+            .map(|(id, a)| {
+                let channel = crate::screen_ui::StripChannel {
+                    volume: a.volume,
+                    meter: a.meter,
+                    muted: a.muted,
+                    light: self.is_light_channel(id),
+                    lit: None,
+                    knobs: [
+                        (KnobRole::Temperature, ":tmp"),
+                        (KnobRole::Hue, ":hue"),
+                        (KnobRole::Saturation, ":sat"),
+                    ]
+                    .into_iter()
+                    .filter_map(|(role, part)| {
+                        let knob = self.light_companion(id, part)?;
+                        let value = self.assignments.get(&knob)?.volume;
+                        Some((role, knob, value))
+                    })
+                    .collect(),
+                };
+                (id.clone(), channel)
+            })
+            .collect()
+    }
+
     /// Whether its process is alive.
     pub fn is_running(&self) -> bool {
         self.process.is_some()
@@ -133,6 +187,7 @@ impl PluginEntry {
         if self.process.is_some() {
             return;
         }
+        self.settings_changed = false;
         match PluginProcess::spawn(
             node,
             &self.installed,
@@ -160,6 +215,7 @@ impl PluginEntry {
         }
         self.assignments.clear();
         self.button_types.clear();
+        self.groups.clear();
         self.screens.clear();
         self.started = None;
         if self.state == RunState::Running {
@@ -199,12 +255,15 @@ impl PluginEntry {
                 }
                 PluginEvent::Ready => {}
                 PluginEvent::AssignmentUpdated { id, name } => {
+                    self.offered += 1;
+                    let order = self.offered;
                     let a = self
                         .assignments
                         .entry(id)
                         .or_insert_with(|| PluginAssignment {
                             volume: 1.0,
                             throttle_ms: 50,
+                            order,
                             ..Default::default()
                         });
                     if let Some(n) = name {
@@ -212,7 +271,12 @@ impl PluginEntry {
                     }
                 }
                 PluginEvent::ButtonTypeUpdated { id, name } => {
-                    let b = self.button_types.entry(id).or_default();
+                    self.offered += 1;
+                    let order = self.offered;
+                    let b = self.button_types.entry(id).or_insert_with(|| ButtonType {
+                        order,
+                        ..Default::default()
+                    });
                     if let Some(n) = name {
                         b.name = n;
                     }
@@ -220,9 +284,17 @@ impl PluginEntry {
                 PluginEvent::ButtonAmount { id, spec } => {
                     self.button_types.entry(id).or_default().amount = Some(spec);
                 }
+                PluginEvent::Group { id, path, label } => {
+                    if path.is_empty() && label.is_none() {
+                        self.groups.remove(&id);
+                    } else if self.groups.len() < 5000 {
+                        self.groups.insert(id, (path, label));
+                    }
+                }
                 PluginEvent::Removed { id } => {
                     self.assignments.remove(&id);
                     self.button_types.remove(&id);
+                    self.groups.remove(&id);
                 }
                 PluginEvent::ButtonIndicator { id, button, on } => match button {
                     ButtonKind::Generic => {
@@ -291,6 +363,7 @@ impl PluginEntry {
                     self.started = None;
                     self.assignments.clear();
                     self.button_types.clear();
+                    self.groups.clear();
                     self.screens.clear();
                     self.state = if code == Some(0) {
                         RunState::Stopped

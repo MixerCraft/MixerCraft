@@ -119,6 +119,12 @@ included), and its own plugins can also add screens inside the app. Install them
 When a newer version of an installed plugin appears there, MixerCraft offers to **Update** it, or to **Skip** that
 version.
 
+### OBS Studio plugin
+
+Faders and level meters for your OBS audio, and buttons for scenes, sources, filters, streaming, recording, the replay
+buffer, the virtual camera and more. It uses the WebSocket server built into OBS 28 and later. Get it from
+**Store › Plugins**.
+
 ### Key Lights plugin
 
 Available from the plugin collection. Controls Elgato Key Lights and Light Strips: knobs set brightness and

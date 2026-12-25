@@ -3,6 +3,7 @@
 
 use crate::style::Palette;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use mixercraft_core::profile::KnobRole;
 
 /// Width of the on-screen fader.
 pub const FADER_W: f32 = 38.0;
@@ -352,6 +353,66 @@ pub fn knob(
     );
     resp.on_hover_text(hover);
     out
+}
+
+/// A light's colour knobs (temperature, hue, saturation: those it has) in a row, as tall as the gain
+/// knob's row so cards of both kinds line up. Returns the knob that was turned and where to.
+pub fn light_knobs(
+    ui: &mut egui::Ui,
+    id: egui::Id,
+    width: f32,
+    knobs: &[(KnobRole, f32)],
+    pal: &Palette,
+) -> Option<(KnobRole, f32)> {
+    const SIZE: f32 = 30.0;
+    const CELL: f32 = 34.0;
+    const GAP: f32 = 4.0;
+    let mut turned = None;
+    ui.allocate_ui(egui::vec2(width, 44.0), |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = GAP;
+            let total = knobs.len() as f32 * (CELL + GAP) - GAP;
+            ui.add_space(((width - total) / 2.0).max(0.0));
+            for &(role, value) in knobs {
+                ui.allocate_ui(egui::vec2(CELL, 44.0), |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        let (short, tint, hover) = match role {
+                            // Warm at the bottom of its travel, cool at the top.
+                            KnobRole::Temperature => (
+                                "Temp",
+                                Color32::from_rgb(255, 160, 60)
+                                    .lerp_to_gamma(Color32::from_rgb(150, 205, 255), value),
+                                format!("Temperature: {:.0}% (warm to cool)", value * 100.0),
+                            ),
+                            KnobRole::Hue => (
+                                "Hue",
+                                egui::ecolor::Hsva::new(value.min(0.999), 0.85, 1.0, 1.0).into(),
+                                format!("Hue: {:.0}°", value * 360.0),
+                            ),
+                            _ => (
+                                "Sat",
+                                pal.accent,
+                                format!("Saturation: {:.0}%", value * 100.0),
+                            ),
+                        };
+                        let look = Knob {
+                            size: SIZE,
+                            min: 0.0,
+                            default: None,
+                            tint,
+                            hover: &hover,
+                        };
+                        if let Some(v) = knob(ui, id.with(short), value, look, pal) {
+                            turned = Some((role, v));
+                        }
+                        ui.label(egui::RichText::new(short).size(10.0).color(pal.muted));
+                    });
+                });
+            }
+        });
+    });
+    turned
 }
 
 /// A padlock button. Returns true when clicked.

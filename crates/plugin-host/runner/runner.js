@@ -82,6 +82,8 @@ const ui = {
   select: (id, label, value, options, o = {}) => ({ type: 'select', id, label, value, options, ...o }),
   input: (id, label, value, o = {}) => ({ type: 'input', id, label, value, ...o }),
   meter: (value, o = {}) => ({ type: 'meter', value, ...o }),
+  // One of the plugin's own channels, drawn like a mixer strip. Put several in ui.row(..., { wrap: true }).
+  strip: (channel, label, o = {}) => ({ type: 'strip', channel: String(channel), label, ...o }),
 };
 
 const amountHandlers = new Map();
@@ -97,8 +99,16 @@ process.on('message', (m) => {
 });
 
 const MixerCraft = {
-  version: 2,
+  version: 3,
   ui,
+  /**
+   * List an assignment or button type under a sub-menu where the user chooses it. `path` is a name, or a
+   * list of names for menus within menus (up to 3); `label` is the shorter name it has inside. The full
+   * name is still what MixerCraft shows once it is chosen. An empty path takes it out again.
+   */
+  group(id, path, label) {
+    send(['plugin-setGroup', null, [String(id), { path: path || [], label }]]);
+  },
   /**
    * Give a button type a number the user types where the button is set up. `handler(number)` runs on a
    * press, in place of the button's `pressed` event. Options: label, suffix, min, max, default.

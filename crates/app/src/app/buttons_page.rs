@@ -244,6 +244,7 @@ impl MixerCraft {
         };
         let mut sections = vec![Section {
             title: "Media and system".into(),
+            places: None,
             entries: list(MediaKey::ALL.iter().map(|k| Action::Media(*k)).collect()),
         }];
         // Output and input devices are kept apart, as in the mixer's list.
@@ -263,14 +264,17 @@ impl MixerCraft {
         inputs.push(Action::CycleInput(Vec::new()));
         sections.push(Section {
             title: "Output devices".into(),
+            places: None,
             entries: list(outputs),
         });
         sections.push(Section {
             title: "Input devices".into(),
+            places: None,
             entries: list(inputs),
         });
         sections.push(Section {
             title: "Soundboard".into(),
+            places: None,
             entries: list(vec![
                 Action::Sound(SoundSettings::default()),
                 Action::Record(RecordSettings::default()),
@@ -279,6 +283,7 @@ impl MixerCraft {
         });
         sections.push(Section {
             title: "Other".into(),
+            places: None,
             entries: list(vec![
                 Action::RunFile {
                     path: String::new(),
@@ -288,20 +293,21 @@ impl MixerCraft {
             ]),
         });
         for p in &self.plugins {
-            if !p.button_types.is_empty() {
-                let entries = list(
-                    p.button_types
-                        .keys()
-                        .map(|id| Action::Plugin {
-                            plugin_id: p.id().into(),
-                            button_id: id.clone(),
-                            amount: None,
-                        })
-                        .collect(),
-                );
+            let mut types: Vec<_> = p.button_types.iter().collect();
+            types.sort_by_key(|(_, b)| b.order);
+            let action = |id: &str| Action::Plugin {
+                plugin_id: p.id().into(),
+                button_id: id.into(),
+                amount: None,
+            };
+            types.retain(|(id, _)| free(&action(id)));
+            if !types.is_empty() {
+                let entries = types.iter().map(|(id, _)| entry(action(id))).collect();
+                let places = p.places(types.iter().map(|(id, b)| (id.as_str(), b.name.as_str())));
                 sections.push(Section {
                     title: p.installed.manifest.name.clone(),
                     entries,
+                    places: Some(places),
                 });
             }
         }
@@ -703,6 +709,7 @@ impl MixerCraft {
                                         } else {
                                             "Input devices to cycle through".into()
                                         },
+                                        places: None,
                                         entries: all,
                                     }];
                                     if let Some(list) = picker::picker_multi(

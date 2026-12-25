@@ -151,6 +151,7 @@ impl MixerCraft {
         virtual_cables.extend(device_entries(Flow::Input, true));
         let mut sections = vec![Section {
             title: "Follow desktop".into(),
+            places: None,
             entries: vec![
                 self.entry_for(&Target::Focus),
                 self.entry_for(&Target::Master),
@@ -159,11 +160,13 @@ impl MixerCraft {
         if !virtual_cables.is_empty() {
             sections.push(Section {
                 title: "Virtual cables".into(),
+                places: None,
                 entries: virtual_cables,
             });
         }
         sections.push(Section {
             title: "Apps playing sound".into(),
+            places: None,
             entries: apps
                 .iter()
                 .map(|s| self.entry_for(&Target::Session(s.id.clone())))
@@ -171,10 +174,12 @@ impl MixerCraft {
         });
         sections.push(Section {
             title: "Inputs".into(),
+            places: None,
             entries: device_entries(Flow::Input, false),
         });
         sections.push(Section {
             title: "Outputs".into(),
+            places: None,
             entries: device_entries(Flow::Output, false),
         });
         // Anything chosen earlier that isn't running now stays listed, so it can be un-ticked.
@@ -192,24 +197,28 @@ impl MixerCraft {
         if !missing.is_empty() {
             sections.push(Section {
                 title: "Not available now".into(),
+                places: None,
                 entries: missing,
             });
         }
         for p in &self.plugins {
             if !p.assignments.is_empty() {
-                let entries = p
-                    .assignments
-                    .keys()
-                    .map(|id| {
+                let mut ids: Vec<_> = p.assignments.iter().collect();
+                ids.sort_by_key(|(_, a)| a.order);
+                let entries: Vec<Entry<Target>> = ids
+                    .iter()
+                    .map(|(id, _)| {
                         self.entry_for(&Target::Plugin {
                             plugin_id: p.id().into(),
-                            assignment_id: id.clone(),
+                            assignment_id: (*id).clone(),
                         })
                     })
                     .collect();
+                let places = p.places(ids.iter().map(|(id, a)| (id.as_str(), a.name.as_str())));
                 sections.push(Section {
                     title: p.installed.manifest.name.clone(),
                     entries,
+                    places: Some(places),
                 });
             }
         }
@@ -469,56 +478,10 @@ impl MixerCraft {
                 .into_iter()
                 .filter_map(|role| Some((role, self.knob_value(g, role)?)))
                 .collect();
-        const SIZE: f32 = 30.0;
-        const CELL: f32 = 34.0;
-        const GAP: f32 = 4.0;
-        // As tall as the gain knob's row, so cards of both kinds line up.
-        ui.allocate_ui(egui::vec2(STRIP_W, 44.0), |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = GAP;
-                let total = knobs.len() as f32 * (CELL + GAP) - GAP;
-                ui.add_space(((STRIP_W - total) / 2.0).max(0.0));
-                for (role, value) in knobs {
-                    ui.allocate_ui(egui::vec2(CELL, 44.0), |ui| {
-                        ui.vertical_centered(|ui| {
-                            ui.spacing_mut().item_spacing.y = 0.0;
-                            let (short, tint, hover) = match role {
-                                // Warm at the bottom of its travel, cool at the top.
-                                KnobRole::Temperature => (
-                                    "Temp",
-                                    Color32::from_rgb(255, 160, 60)
-                                        .lerp_to_gamma(Color32::from_rgb(150, 205, 255), value),
-                                    format!("Temperature: {:.0}% (warm to cool)", value * 100.0),
-                                ),
-                                KnobRole::Hue => (
-                                    "Hue",
-                                    egui::ecolor::Hsva::new(value.min(0.999), 0.85, 1.0, 1.0)
-                                        .into(),
-                                    format!("Hue: {:.0}°", value * 360.0),
-                                ),
-                                _ => (
-                                    "Sat",
-                                    pal.accent,
-                                    format!("Saturation: {:.0}%", value * 100.0),
-                                ),
-                            };
-                            let look = channel::Knob {
-                                size: SIZE,
-                                min: 0.0,
-                                default: None,
-                                tint,
-                                hover: &hover,
-                            };
-                            let id = ui.make_persistent_id(("light knob", g, role));
-                            if let Some(v) = channel::knob(ui, id, value, look, &pal) {
-                                self.set_knob(g, role, v);
-                            }
-                            ui.label(RichText::new(short).size(10.0).color(pal.muted));
-                        });
-                    });
-                }
-            });
-        });
+        let id = ui.make_persistent_id(("light knobs", g));
+        if let Some((role, value)) = channel::light_knobs(ui, id, STRIP_W, &knobs, &pal) {
+            self.set_knob(g, role, value);
+        }
     }
 
     /// One mixer channel: name, selector, fader with level meter and gain (a light: fader and its own knobs), and mute / lock / settings.

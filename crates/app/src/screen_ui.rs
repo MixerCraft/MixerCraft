@@ -4,10 +4,12 @@
 //! The plugin owns the state. A control shows the value the plugin last sent, except while the user
 //! is working it (dragging a slider, typing), when their own value is shown so nothing jumps.
 
+use crate::channel;
 use crate::style::Palette;
 use eframe::egui::{self, RichText};
+use mixercraft_core::profile::KnobRole;
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};
 
 /// How deep and how big a screen may be; anything beyond is ignored, so a buggy plugin can't
@@ -22,6 +24,38 @@ const SLIDER_EVERY: Duration = Duration::from_millis(60);
 
 /// What the user did on a screen: `(element id, value)`.
 pub type ScreenEvent = (String, Value);
+
+/// Size of a channel strip on a screen; a light with colour knobs is wider and taller.
+const STRIP_SIZE: egui::Vec2 = egui::vec2(104.0, 290.0);
+const KNOB_STRIP_SIZE: egui::Vec2 = egui::vec2(132.0, 338.0);
+
+/// One of the plugin's own channels, as a screen's `strip` shows it.
+#[derive(Clone, Debug, Default)]
+pub struct StripChannel {
+    pub volume: f32,
+    pub meter: f32,
+    pub muted: bool,
+    /// A light has no level meter, and a bulb for its mute button.
+    pub light: bool,
+    /// The colour the mixer lights an assigned channel with, for a light's bulb.
+    pub lit: Option<egui::Color32>,
+    /// A light's colour controls: which, the channel behind it, and where it stands.
+    pub knobs: Vec<(KnobRole, String, f32)>,
+}
+
+/// What the user did to a channel strip. The plugin hears it just as it hears the mixer.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ChannelEvent {
+    Volume(String, f32),
+    Mute(String),
+}
+
+/// What the user did on a screen this frame.
+#[derive(Default)]
+pub struct Done {
+    pub events: Vec<ScreenEvent>,
+    pub channels: Vec<ChannelEvent>,
+}
 
 /// A screen as the plugin last described it, plus what the user is doing to it right now.
 #[derive(Default)]
@@ -55,11 +89,18 @@ impl ScreenState {
     }
 }
 
-/// Draw `state.tree` and return what the user did this frame.
-pub fn show(ui: &mut egui::Ui, state: &mut ScreenState, pal: &Palette) -> Vec<ScreenEvent> {
+/// Draw `state.tree` and return what the user did this frame. `channels` are the plugin's own
+/// channels, by id, for the strips on the screen.
+pub fn show(
+    ui: &mut egui::Ui,
+    state: &mut ScreenState,
+    pal: &Palette,
+    channels: &BTreeMap<String, StripChannel>,
+) -> Done {
     let mut cx = Cx {
         pal,
-        events: Vec::new(),
+        channels,
+        done: Done::default(),
         nodes: 0,
         busy_now: HashSet::new(),
     };
@@ -70,13 +111,14 @@ pub fn show(ui: &mut egui::Ui, state: &mut ScreenState, pal: &Palette) -> Vec<Sc
         node(ui, &tree, state, &mut cx, 0);
     }
     state.busy = cx.busy_now;
-    cx.events
+    cx.done
 }
 
 /// What is needed while drawing a screen.
 struct Cx<'a> {
     pal: &'a Palette,
-    events: Vec<ScreenEvent>,
+    channels: &'a BTreeMap<String, StripChannel>,
+    done: Done,
     nodes: usize,
     busy_now: HashSet<String>,
 }
@@ -124,8 +166,16 @@ fn node(ui: &mut egui::Ui, v: &Value, st: &mut ScreenState, cx: &mut Cx<'_>, dep
             ui.vertical(|ui| children(ui, v, st, cx, depth));
         }
         "row" => {
-            ui.horizontal(|ui| children(ui, v, st, cx, depth));
+            if flag(v, "wrap", false) {
+                // Tops in line, whatever their heights.
+                let layout = egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true);
+                let start = egui::vec2(ui.available_width(), 0.0);
+                ui.allocate_ui_with_layout(start, layout, |ui| children(ui, v, st, cx, depth));
+            } else {
+                ui.horizontal(|ui| children(ui, v, st, cx, depth));
+            }
         }
+        "strip" => strip(ui, v, cx),
         "section" => {
             let title = str_of(v, "title");
             egui::Frame::new()
@@ -177,31 +227,33 @@ fn node(ui: &mut egui::Ui, v: &Value, st: &mut ScreenState, cx: &mut Cx<'_>, dep
             tip(resp.clone(), v);
             if resp.changed() && !id.is_empty() {
                 st.local.insert(id.clone(), Value::Bool(on));
-                cx.events.push((id, Value::Bool(on)));
+                cx.done.events.push((id, Value::Bool(on)));
             }
         }
         "button" => {
             let resp = ui.add_enabled(enabled, egui::Button::new(clip(str_of(v, "label"))));
             tip(resp.clone(), v);
             if resp.clicked() && !id.is_empty() {
-                cx.events.push((id, Value::Null));
+                cx.done.events.push((id, Value::Null));
             }
         }
         "slider" => slider(ui, v, &id, enabled, st, cx),
         "select" => {
-            let options: Vec<(String, String)> = v
+            // (value, label, heading it sits under)
+            let options: Vec<(String, String, String)> = v
                 .get("options")
                 .and_then(Value::as_array)
                 .map(|a| {
                     a.iter()
                         .take(500)
                         .map(|o| match o {
-                            Value::String(s) => (s.clone(), s.clone()),
+                            Value::String(s) => (s.clone(), s.clone(), String::new()),
                             _ => (
                                 o.get("value")
                                     .map(|x| x.as_str().map_or_else(|| x.to_string(), String::from))
                                     .unwrap_or_default(),
                                 clip(str_of(o, "label")),
+                                clip(str_of(o, "group")),
                             ),
                         })
                         .collect()
@@ -213,8 +265,8 @@ fn node(ui: &mut egui::Ui, v: &Value, st: &mut ScreenState, cx: &mut Cx<'_>, dep
                 .map_or_else(|| current.to_string(), String::from);
             let shown = options
                 .iter()
-                .find(|(val, _)| *val == current)
-                .map_or_else(|| current.clone(), |(_, l)| l.clone());
+                .find(|(val, _, _)| *val == current)
+                .map_or_else(|| current.clone(), |(_, l, _)| l.clone());
             ui.horizontal(|ui| {
                 label_of(ui, v);
                 let mut picked: Option<String> = None;
@@ -223,7 +275,14 @@ fn node(ui: &mut egui::Ui, v: &Value, st: &mut ScreenState, cx: &mut Cx<'_>, dep
                         .icon(crate::widgets::chevron)
                         .selected_text(shown)
                         .show_ui(ui, |ui| {
-                            for (val, label) in &options {
+                            let mut heading = "";
+                            for (val, label, group) in &options {
+                                if group != heading {
+                                    heading = group;
+                                    if !group.is_empty() {
+                                        ui.label(egui::RichText::new(group).small().weak());
+                                    }
+                                }
                                 if ui.selectable_label(*val == current, label).clicked() {
                                     picked = Some(val.clone());
                                 }
@@ -234,7 +293,7 @@ fn node(ui: &mut egui::Ui, v: &Value, st: &mut ScreenState, cx: &mut Cx<'_>, dep
                     && !id.is_empty()
                 {
                     st.local.insert(id.clone(), Value::String(p.clone()));
-                    cx.events.push((id.clone(), Value::String(p)));
+                    cx.done.events.push((id.clone(), Value::String(p)));
                 }
             });
         }
@@ -262,7 +321,9 @@ fn node(ui: &mut egui::Ui, v: &Value, st: &mut ScreenState, cx: &mut Cx<'_>, dep
                 }
                 // Sent when the user finishes (Enter, or clicking elsewhere), not on every key.
                 if resp.lost_focus() && !id.is_empty() {
-                    cx.events.push((id.clone(), Value::String(text.clone())));
+                    cx.done
+                        .events
+                        .push((id.clone(), Value::String(text.clone())));
                 }
             });
         }
@@ -280,6 +341,105 @@ fn node(ui: &mut egui::Ui, v: &Value, st: &mut ScreenState, cx: &mut Cx<'_>, dep
         }
         _ => {}
     }
+}
+
+/// A channel drawn as the mixer draws one: name, fader, level meter and mute button. The values come
+/// straight from the plugin's channel, so they move without the screen being sent again.
+fn strip(ui: &mut egui::Ui, v: &Value, cx: &mut Cx<'_>) {
+    let pal = cx.pal;
+    let id = str_of(v, "channel");
+    let Some(ch) = cx.channels.get(id) else {
+        return;
+    };
+    let name = clip(str_of(v, "label"));
+    // What the top of the fader stands for, where that isn't 100.
+    let top = number(v, "max").map_or(100.0, |m| m.clamp(1.0, 10_000.0) as f32);
+    let suffix: String = v
+        .get("suffix")
+        .and_then(Value::as_str)
+        .unwrap_or("%")
+        .chars()
+        .take(8)
+        .collect();
+    let size = if ch.knobs.is_empty() {
+        STRIP_SIZE
+    } else {
+        KNOB_STRIP_SIZE
+    };
+    let layout = egui::Layout::top_down(egui::Align::Center);
+    ui.allocate_ui_with_layout(size, layout, |ui| {
+        egui::Frame::new()
+            .fill(pal.sunken)
+            .stroke(egui::Stroke::new(
+                1.0,
+                if ch.muted && !ch.light {
+                    pal.bad
+                } else {
+                    pal.divider
+                },
+            ))
+            .corner_radius(f32::from(pal.radius).max(8.0) + 4.0)
+            .inner_margin(8.0)
+            .show(ui, |ui| {
+                let width = size.x - 18.0;
+                ui.set_width(width);
+                ui.vertical_centered(|ui| {
+                    ui.add(egui::Label::new(RichText::new(&name).size(13.0)).truncate())
+                        .on_hover_text(&name);
+                    ui.add_space(6.0);
+                    let total = if ch.light {
+                        channel::FADER_W
+                    } else {
+                        channel::FADER_W + 8.0 + channel::METER_W
+                    };
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        ui.add_space(((width - total) / 2.0).max(0.0));
+                        let fader = ui.make_persistent_id(("screen_fader", id));
+                        if let Some(value) = channel::fader(ui, fader, ch.volume, true, None, pal) {
+                            cx.done
+                                .channels
+                                .push(ChannelEvent::Volume(id.to_string(), value));
+                        }
+                        if !ch.light {
+                            let level = if ch.muted { 0.0 } else { ch.meter };
+                            let meter = ui.make_persistent_id(("screen_meter", id));
+                            channel::stereo_meter(ui, meter, [level; 2], true, pal);
+                        }
+                    });
+                    ui.add_space(2.0);
+                    let readout = if ch.light && ch.muted {
+                        "Off".to_string()
+                    } else {
+                        format!("{:.0}{suffix}", ch.volume * top)
+                    };
+                    ui.label(RichText::new(readout).strong());
+                    if !ch.knobs.is_empty() {
+                        let knobs: Vec<(KnobRole, f32)> =
+                            ch.knobs.iter().map(|(role, _, v)| (*role, *v)).collect();
+                        let salt = ui.make_persistent_id(("screen_knobs", id));
+                        if let Some((role, value)) =
+                            channel::light_knobs(ui, salt, width, &knobs, pal)
+                            && let Some((_, knob, _)) = ch.knobs.iter().find(|k| k.0 == role)
+                        {
+                            cx.done
+                                .channels
+                                .push(ChannelEvent::Volume(knob.clone(), value));
+                        }
+                    }
+                    let kind = if ch.light {
+                        channel::MuteKind::Light(ch.lit.unwrap_or(pal.accent))
+                    } else {
+                        channel::MuteKind::Sound
+                    };
+                    if channel::mute_button(ui, ch.muted, true, kind, egui::vec2(36.0, 26.0), pal) {
+                        cx.done.channels.push(ChannelEvent::Mute(id.to_string()));
+                    }
+                });
+            });
+    });
+    // Meters keep moving while they are in view.
+    ui.ctx().request_repaint_after(Duration::from_millis(33));
 }
 
 /// The value to show: what the user is editing, else what the plugin sent.
@@ -348,6 +508,10 @@ fn slider(
         }
         if let Some(step) = number(v, "step") {
             s = s.step_by(step);
+            // Whole steps read as whole numbers.
+            if !percent && step >= 1.0 && step.fract() == 0.0 {
+                s = s.fixed_decimals(0);
+            }
         }
         ui.spacing_mut().slider_width =
             number(v, "width").map_or(200.0, |w| w.clamp(60.0, 800.0) as f32);
@@ -364,7 +528,7 @@ fn slider(
                     .is_none_or(|t| t.elapsed() >= SLIDER_EVERY);
             if due {
                 st.last_sent.insert(id.to_string(), Instant::now());
-                cx.events.push((id.to_string(), Value::from(val)));
+                cx.done.events.push((id.to_string(), Value::from(val)));
             }
         }
     });
@@ -383,7 +547,7 @@ mod tests {
         let pal = Palette::fallback();
         let mut events = Vec::new();
         let mut out = ctx.run_ui(input, |ui| {
-            events.extend(show(ui, state, &pal));
+            events.extend(show(ui, state, &pal, &BTreeMap::new()).events);
         });
         out.textures_delta.clear();
         events
@@ -457,5 +621,35 @@ mod tests {
         assert_eq!(local(&st, "a", Some(&json!(0.3))), json!(0.3));
         st.local.insert("a".into(), json!(0.8));
         assert_eq!(local(&st, "a", Some(&json!(0.3))), json!(0.8));
+    }
+
+    #[test]
+    fn a_strip_shows_only_a_channel_the_plugin_has() {
+        let ctx = egui::Context::default();
+        let pal = Palette::fallback();
+        let mut state = ScreenState::new(
+            "t".into(),
+            json!({"type":"row","wrap":true,"children":[
+                {"type":"strip","channel":"mic","label":"Mic","max":200},
+                {"type":"strip","channel":"gone","label":"Gone"}
+            ]}),
+        );
+        let channels = BTreeMap::from([(
+            "mic".to_string(),
+            StripChannel {
+                volume: 0.5,
+                meter: 0.3,
+                light: true,
+                knobs: vec![(KnobRole::Hue, "mic:hue".into(), 0.1)],
+                ..StripChannel::default()
+            },
+        )]);
+        let mut done = Done::default();
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| {
+            done = show(ui, &mut state, &pal, &channels);
+        });
+        out.textures_delta.clear();
+        // Nothing is sent until the user touches it.
+        assert!(done.events.is_empty() && done.channels.is_empty());
     }
 }

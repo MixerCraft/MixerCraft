@@ -35,7 +35,7 @@ Every element is `{ type, ... }`. The builders in `ui` make them; plain objects 
 | Builder | Shows | Event value |
 | --- | --- | --- |
 | `ui.column(children)` | children, top to bottom | |
-| `ui.row(children)` | children, side by side | |
+| `ui.row(children, { wrap })` | children, side by side; `wrap: true` starts a new line when they don't fit | |
 | `ui.section(title, children)` | a titled group | |
 | `ui.text(text, { style, truncate, tooltip })` | text. `style`: `heading`, `muted`, `small`, `code`, `warn`, `good`, `bad` | |
 | `ui.separator()` | a line | |
@@ -45,8 +45,43 @@ Every element is `{ type, ... }`. The builders in `ui` make them; plain objects 
 | `ui.select(id, label, value, options)` | a drop-down; each option is text or `{ value, label }` | the chosen value |
 | `ui.input(id, label, value, { password, placeholder, width })` | a text box | the text, when edited |
 | `ui.meter(value, { label })` | a level bar, 0 to 1 | |
+| `ui.strip(channelId, label, { max, suffix })` | one of your channels as a mixer strip (see below) | |
 
 Common options on any element: `id`, `label`, `labelWidth`, `enabled` (false greys it out), `tooltip`.
+
+## Channel strips
+
+`ui.strip` draws one of your plugin's channels (an `Assignment`) the way the mixer does: name, fader, level meter and
+mute button. MixerCraft reads the level, meter and mute state from the channel itself, so the strip moves without the
+page being sent again, and the fader and button raise the channel's usual `volumeChanged` and `mutePressed` events.
+`max` is the number shown at the top of the fader (100 by default) and `suffix` what follows it (`%`).
+
+A [light's](PLUGINS.md#lights) `:bri` channel is drawn as a light: no meter, a knob for each of its `:tmp`, `:hue` and
+`:sat` channels, and a bulb in place of mute. Nothing else is needed.
+
+```js
+const strips = ['desk:bri', 'shelf:bri'].map((id) => ui.strip(id, names[id]));
+screen.show(ui.column([ui.row(strips, { wrap: true })]));
+```
+
+`ui.strip` is missing from older versions of MixerCraft; check `typeof ui.strip === 'function'` and use a slider there.
+
+## Sub-menus
+
+Where the user chooses a channel or a button action, each plugin is one row that opens its own menu. Say where
+your things go inside it:
+
+```js
+const { group } = require('mixercraft-plugin');
+group('source:Live/Camera', ['Sources', 'Live'], 'Camera');   // menus (up to 3), and the short name inside
+group('audio:Mic', [], 'Mic');                                 // only a shorter name
+```
+
+The full name is still what MixerCraft shows once something is chosen. A plugin that never calls `group` and has
+more than 8 things is split up by the `Something: ` their names start with. Check `typeof group === 'function'` if the
+plugin should also run in older versions.
+
+`ui.select` options can carry a `group` too, shown as a heading in the drop-down.
 
 ## A number on a button
 

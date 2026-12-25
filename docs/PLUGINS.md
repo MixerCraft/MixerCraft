@@ -50,6 +50,9 @@ Add only the channels the light has. The knobs appear on the strip that controls
 channel, `muted` means the light is off. A plugin that lists its tags and names its channels this way needs nothing
 else, and works the same in MIDI Mixer as before.
 
+A plugin's own pages can show these channels as strips with `ui.strip`; a light's gets the same knobs and bulb (see
+[Channel strips](PLUGIN_SCREENS.md#channel-strips)). None of this depends on which plugin it is.
+
 ## Information page and data
 
 Add `PAGE.md` for the page MixerCraft shows as the plugin's Info. Store anything the plugin keeps (logins, caches)

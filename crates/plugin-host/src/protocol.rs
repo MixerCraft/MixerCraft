@@ -37,6 +37,9 @@ impl ButtonKind {
     }
 }
 
+/// How many sub-menus deep a plugin can put something.
+pub const MAX_GROUP_DEPTH: usize = 3;
+
 /// The number a plugin's button asks for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AmountSpec {
@@ -76,6 +79,13 @@ pub enum PluginEvent {
     ButtonTypeUpdated {
         id: String,
         name: Option<String>,
+    },
+    /// MixerCraft extension: the sub-menu an assignment or button type is listed under, and the
+    /// shorter name it has there.
+    Group {
+        id: String,
+        path: Vec<String>,
+        label: Option<String>,
     },
     /// MixerCraft extension: this button takes a number, typed where the button is set up.
     ButtonAmount {
@@ -210,6 +220,25 @@ pub fn parse_line(line: &str) -> Result<Incoming, ProtocolError> {
             id: s(0).ok_or(ProtocolError::Shape)?,
             ms: f(1).unwrap_or(50.0).clamp(50.0, 1000.0) as u32,
         },
+        "plugin-setGroup" => {
+            let o = args.get(1);
+            let short = |v: &Value| {
+                v.as_str()
+                    .map(|t| t.trim().chars().take(60).collect::<String>())
+                    .filter(|t| !t.is_empty())
+            };
+            PluginEvent::Group {
+                id: s(0).ok_or(ProtocolError::Shape)?,
+                path: match o.and_then(|o| o.get("path")) {
+                    Some(Value::Array(a)) => {
+                        a.iter().filter_map(short).take(MAX_GROUP_DEPTH).collect()
+                    }
+                    Some(one) => short(one).into_iter().collect(),
+                    None => Vec::new(),
+                },
+                label: o.and_then(|o| o.get("label")).and_then(short),
+            }
+        }
         "plugin-setButtonAmount" => {
             let id = s(0).ok_or(ProtocolError::Shape)?;
             let o = args.get(1);
@@ -399,6 +428,32 @@ mod tests {
                 indicator: IndicatorKind::Meter,
                 level: 1.0
             })
+        );
+    }
+
+    #[test]
+    fn plugins_can_put_things_in_sub_menus() {
+        let group = |line: &str| match parse_line(line).unwrap() {
+            Incoming::Event(PluginEvent::Group { id, path, label }) => (id, path, label),
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(
+            group(
+                r#"["plugin-setGroup",null,["a",{"path":["Scenes"," ","Live","x","y"],"label":"Main"}]]"#
+            ),
+            (
+                "a".into(),
+                vec!["Scenes".into(), "Live".into(), "x".into()],
+                Some("Main".into())
+            )
+        );
+        assert_eq!(
+            group(r#"["plugin-setGroup",null,["a",{"path":"In / out"}]]"#),
+            ("a".into(), vec!["In / out".into()], None)
+        );
+        assert_eq!(
+            group(r#"["plugin-setGroup",null,["a"]]"#),
+            ("a".into(), Vec::new(), None)
         );
     }
 

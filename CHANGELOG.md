@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0
+
+* In the lists where you choose what a channel or button does, each plugin is one row that opens its own menu, with
+  **Back** and search. A list opens where your current choice is.
+* Plugin pages can show channels as mixer strips, with fader, level meter and mute button. Lights get their knobs and
+  bulb.
+* A new **OBS Studio** plugin in the plugin store.
+* **Restart plugin now** appears on a plugin's **Settings** tab after you change a setting.
+* A plugin channel with `|` in its name is saved correctly.
+* The coloured dots on a profile's **Controls** list, the arrows in **Diagnostics** and nested bullets in plugin
+  information pages show properly instead of as empty boxes.
+
 ## 0.5.8
 
 * Error messages are in plain words, such as **Couldn't reach GitHub**. The technical details are in the log.

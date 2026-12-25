@@ -27,6 +27,106 @@ pub struct Entry<K> {
 pub struct Section<K> {
     pub title: String,
     pub entries: Vec<Entry<K>>,
+    /// Set to show the section as a single row that opens a sub-menu of its own (as plugins are),
+    /// saying where each entry sits in it; same order as `entries`.
+    pub places: Option<Vec<Place>>,
+}
+
+/// Where an entry sits in its section's sub-menu.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Place {
+    /// The menus to open to reach it, outermost first; empty for the sub-menu's first page.
+    pub path: Vec<String>,
+    /// Its name inside the menu, where the heading already says the rest.
+    pub label: String,
+}
+
+/// What a plugin said about one of its things: the menus it is in, and its short name there.
+pub type Given = (Vec<String>, Option<String>);
+
+/// A sub-menu with more entries than this is split up by the "Something: " the names start with,
+/// for plugins that don't group their own.
+const SPLIT_OVER: usize = 8;
+
+/// Where to list each entry of a sub-menu: `items` are (full name, the group and short name the
+/// plugin gave it, if any).
+pub fn places(items: &[(&str, Option<&Given>)]) -> Vec<Place> {
+    let prefix = |name: &str| {
+        name.split_once(": ")
+            .filter(|(head, rest)| !head.trim().is_empty() && !rest.trim().is_empty())
+            .map(|(head, rest)| (head.to_string(), rest.to_string()))
+    };
+    let split = items.len() > SPLIT_OVER && items.iter().all(|(_, g)| g.is_none());
+    let mut shared = std::collections::HashMap::new();
+    if split {
+        for (name, _) in items {
+            if let Some((head, _)) = prefix(name) {
+                *shared.entry(head).or_insert(0) += 1;
+            }
+        }
+    }
+    items
+        .iter()
+        .map(|(name, given)| match given {
+            Some((path, label)) => Place {
+                path: path.clone(),
+                label: label.clone().unwrap_or_else(|| name.to_string()),
+            },
+            None => match prefix(name).filter(|(head, _)| shared.get(head).is_some_and(|n| *n > 1))
+            {
+                Some((head, rest)) => Place {
+                    path: vec![head],
+                    label: rest,
+                },
+                None => Place {
+                    path: Vec::new(),
+                    label: name.to_string(),
+                },
+            },
+        })
+        .collect()
+}
+
+/// What one page of a sub-menu shows: the menus inside it, each with the entries it leads to, then
+/// the entries that are on the page itself.
+fn page(places: &[Place], at: &[String]) -> (Vec<(String, Vec<usize>)>, Vec<usize>) {
+    let mut menus: Vec<(String, Vec<usize>)> = Vec::new();
+    let mut here = Vec::new();
+    for (i, p) in places.iter().enumerate() {
+        if !p.path.starts_with(at) {
+            continue;
+        }
+        match p.path.get(at.len()) {
+            None => here.push(i),
+            Some(next) => match menus.iter_mut().find(|(name, _)| name == next) {
+                Some((_, inside)) => inside.push(i),
+                None => menus.push((next.clone(), vec![i])),
+            },
+        }
+    }
+    (menus, here)
+}
+
+/// The page to open a list on: the sub-menu holding everything that is chosen, or the first page.
+/// An open page is `[section title, menu, menu...]`.
+fn starting_page<K: PartialEq>(sections: &[Section<K>], chosen: &[K]) -> Vec<String> {
+    let mut found: Option<Vec<String>> = None;
+    for key in chosen {
+        let Some(at) = sections.iter().find_map(|s| {
+            let places = s.places.as_ref()?;
+            let i = s.entries.iter().position(|e| e.key == *key)?;
+            let mut at = vec![s.title.clone()];
+            at.extend(places.get(i)?.path.iter().cloned());
+            Some(at)
+        }) else {
+            return Vec::new();
+        };
+        match &found {
+            Some(other) if *other != at => return Vec::new(),
+            _ => found = Some(at),
+        }
+    }
+    found.unwrap_or_default()
 }
 
 /// How the closed picker looks.
@@ -397,11 +497,41 @@ fn picker_impl<K: Clone + PartialEq>(
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .show(|ui| {
             let search_id = ui.make_persistent_id(("picker_search", id));
+            let page_id = ui.make_persistent_id(("picker_page", id));
+            let pass = ui.ctx().cumulative_pass_nr();
+            // The list was not up a moment ago: it has just been opened.
+            let fresh = ui
+                .data_mut(|d| d.get_temp::<u64>(page_id.with("seen")))
+                .is_none_or(|seen| pass > seen + 1);
+            ui.data_mut(|d| d.insert_temp(page_id.with("seen"), pass));
+            let mut at: Vec<String> = if fresh {
+                let current: Vec<K> = match multi {
+                    Some(keys) => keys.to_vec(),
+                    None => vec![current.key.clone()],
+                };
+                ui.data_mut(|d| d.insert_temp(search_id, String::new()));
+                starting_page(sections, &current)
+            } else {
+                ui.data_mut(|d| d.get_temp(page_id)).unwrap_or_default()
+            };
+            // A plugin that has stopped takes its menu with it.
+            let open = at.first().and_then(|title| {
+                sections
+                    .iter()
+                    .find(|s| s.title == *title && s.places.is_some())
+            });
+            if open.is_none() {
+                at.clear();
+            }
             let mut query: String = ui.data_mut(|d| d.get_temp(search_id)).unwrap_or_default();
+            let hint = match at.last() {
+                Some(name) => format!("Search {name}…"),
+                None => "Search…".to_string(),
+            };
             if ui
                 .add(
                     egui::TextEdit::singleline(&mut query)
-                        .hint_text("Search…")
+                        .hint_text(hint)
                         .desired_width(f32::INFINITY),
                 )
                 .changed()
@@ -409,30 +539,169 @@ fn picker_impl<K: Clone + PartialEq>(
                 ui.data_mut(|d| d.insert_temp(search_id, query.clone()));
             }
             ui.add_space(4.0);
+            // The way back stays in view while the page scrolls.
+            if !at.is_empty() && back_row(ui, &at, pal) {
+                at.pop();
+                query.clear();
+                ui.data_mut(|d| d.insert_temp(search_id, String::new()));
+            }
             let q = query.to_lowercase();
+            let mut go: Option<Vec<String>> = None;
             egui::ScrollArea::vertical()
+                .id_salt(("picker_scroll", &at))
                 .max_height(380.0)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {
-                    // Always possible to clear, even from a tile or a narrow field with no (x).
-                    if q.is_empty() && !unassigned && row(ui, none, false, None, pal, icons) {
+                    // One entry of the list, ticked or chosen when clicked.
+                    let mut entry_row = |ui: &mut egui::Ui, e: &Entry<K>| {
+                        let is_on = if multi.is_some() {
+                            ticked.contains(&e.key)
+                        } else {
+                            e.key == current.key
+                        };
+                        if row(ui, e, is_on, multi.map(|_| is_on), pal, icons) {
+                            if multi.is_some() {
+                                if is_on {
+                                    ticked.retain(|k| *k != e.key);
+                                } else {
+                                    ticked.push(e.key.clone());
+                                }
+                                chosen = Some(ticked.clone());
+                            } else {
+                                chosen = Some(vec![e.key.clone()]);
+                                ui.data_mut(|d| d.insert_temp(search_id, String::new()));
+                                ui.close();
+                            }
+                        }
+                    };
+                    let matches = |e: &Entry<K>| {
+                        q.is_empty()
+                            || e.label.to_lowercase().contains(&q)
+                            || e.sub.to_lowercase().contains(&q)
+                    };
+
+                    // Inside a sub-menu.
+                    if let Some((section, places)) = sections
+                        .iter()
+                        .find(|s| at.first() == Some(&s.title))
+                        .and_then(|s| Some((s, s.places.as_ref()?)))
+                    {
+                        let inner = &at[1..];
+                        if !q.is_empty() {
+                            // Searching looks through everything from here down, by full name.
+                            let mut any = false;
+                            for (e, p) in section.entries.iter().zip(places) {
+                                if p.path.starts_with(inner) && matches(e) {
+                                    any = true;
+                                    entry_row(ui, e);
+                                }
+                            }
+                            if !any {
+                                ui.label(egui::RichText::new("Nothing matches").color(pal.muted));
+                            }
+                            return;
+                        }
+                        let (menus, here) = page(places, inner);
+                        for (name, inside) in menus {
+                            let count = inside
+                                .iter()
+                                .filter(|i| {
+                                    section.entries.get(**i).is_some_and(|e| {
+                                        chosen_keys(multi, current).contains(&e.key)
+                                    })
+                                })
+                                .count();
+                            if menu_row(ui, &name, None, inside.len(), count, pal) {
+                                let mut next = at.clone();
+                                next.push(name);
+                                go = Some(next);
+                            }
+                        }
+                        for i in here {
+                            if let (Some(e), Some(p)) = (section.entries.get(i), places.get(i)) {
+                                // The heading already names the plugin, so only the short name.
+                                let short = Entry {
+                                    label: p.label.clone(),
+                                    sub: String::new(),
+                                    ..e.clone()
+                                };
+                                entry_row(ui, &short);
+                            }
+                        }
+                        return;
+                    }
+
+                    // The first page. Always possible to clear, even from a tile or a narrow field
+                    // with no (x).
+                    let mut clear = false;
+                    if q.is_empty() && !unassigned {
+                        let e = none;
+                        clear = row(ui, e, false, None, pal, icons);
+                    }
+                    let mut any = false;
+                    // Sub-menus come first, so they are in view without scrolling.
+                    if q.is_empty() && sections.iter().any(|s| s.places.is_some()) {
+                        ui.add_space(6.0);
+                        ui.label(
+                            egui::RichText::new("Plugins")
+                                .small()
+                                .strong()
+                                .color(pal.muted),
+                        );
+                        for s in sections.iter().filter(|s| s.places.is_some()) {
+                            let count = s
+                                .entries
+                                .iter()
+                                .filter(|e| chosen_keys(multi, current).contains(&e.key))
+                                .count();
+                            any = true;
+                            // The plugin's initial, not that of whatever happens to be first in it.
+                            let icon = s.entries.first().map(|e| IconSpec {
+                                label: &s.title,
+                                ..spec(e)
+                            });
+                            let icon = icon.map(|i| (i, &mut *icons));
+                            if menu_row(ui, &s.title, icon, s.entries.len(), count, pal) {
+                                go = Some(vec![s.title.clone()]);
+                            }
+                        }
+                    }
+                    if clear {
                         chosen = Some(Vec::new());
                         ticked.clear();
                         if multi.is_none() {
                             ui.close();
                         }
+                        return;
                     }
-                    let mut any = false;
+                    let mut entry_row = |ui: &mut egui::Ui, e: &Entry<K>| {
+                        let is_on = if multi.is_some() {
+                            ticked.contains(&e.key)
+                        } else {
+                            e.key == current.key
+                        };
+                        if row(ui, e, is_on, multi.map(|_| is_on), pal, icons) {
+                            if multi.is_some() {
+                                if is_on {
+                                    ticked.retain(|k| *k != e.key);
+                                } else {
+                                    ticked.push(e.key.clone());
+                                }
+                                chosen = Some(ticked.clone());
+                            } else {
+                                chosen = Some(vec![e.key.clone()]);
+                                ui.data_mut(|d| d.insert_temp(search_id, String::new()));
+                                ui.close();
+                            }
+                        }
+                    };
                     for section in sections {
-                        let rows: Vec<&Entry<K>> = section
-                            .entries
-                            .iter()
-                            .filter(|e| {
-                                q.is_empty()
-                                    || e.label.to_lowercase().contains(&q)
-                                    || e.sub.to_lowercase().contains(&q)
-                            })
-                            .collect();
+                        // A sub-menu's entries are only listed here when searching.
+                        if q.is_empty() && section.places.is_some() {
+                            continue;
+                        }
+                        let rows: Vec<&Entry<K>> =
+                            section.entries.iter().filter(|e| matches(e)).collect();
                         if rows.is_empty() {
                             continue;
                         }
@@ -445,33 +714,132 @@ fn picker_impl<K: Clone + PartialEq>(
                                 .color(pal.muted),
                         );
                         for e in rows {
-                            let is_on = if multi.is_some() {
-                                ticked.contains(&e.key)
-                            } else {
-                                e.key == current.key
-                            };
-                            if row(ui, e, is_on, multi.map(|_| is_on), pal, icons) {
-                                if multi.is_some() {
-                                    if is_on {
-                                        ticked.retain(|k| *k != e.key);
-                                    } else {
-                                        ticked.push(e.key.clone());
-                                    }
-                                    chosen = Some(ticked.clone());
-                                } else {
-                                    chosen = Some(vec![e.key.clone()]);
-                                    ui.data_mut(|d| d.insert_temp(search_id, String::new()));
-                                    ui.close();
-                                }
-                            }
+                            entry_row(ui, e);
                         }
                     }
                     if !any {
                         ui.label(egui::RichText::new("Nothing matches").color(pal.muted));
                     }
                 });
+            if let Some(next) = go {
+                at = next;
+                ui.data_mut(|d| d.insert_temp(search_id, String::new()));
+                ui.ctx().request_repaint();
+            }
+            ui.data_mut(|d| d.insert_temp(page_id, at));
         });
     chosen
+}
+
+/// The keys that are chosen now.
+fn chosen_keys<'a, K>(multi: Option<&'a [K]>, current: &'a Entry<K>) -> &'a [K] {
+    multi.unwrap_or(std::slice::from_ref(&current.key))
+}
+
+/// The row at the top of a sub-menu that goes back a page. Says where you are.
+fn back_row(ui: &mut egui::Ui, at: &[String], pal: &Palette) -> bool {
+    let (rect, resp) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::click());
+    ui.painter().rect_filled(
+        rect,
+        f32::from(pal.radius),
+        if resp.hovered() {
+            pal.hover
+        } else {
+            pal.control
+        },
+    );
+    chevron(
+        ui,
+        rect.left_center() + Vec2::new(16.0, 0.0),
+        -1.0,
+        pal.text,
+    );
+    let left = rect.left() + 30.0;
+    let trail = at.join("  ›  ");
+    let g = elided(
+        ui,
+        &trail,
+        FontId::proportional(14.0),
+        pal.text,
+        rect.right() - left - 10.0,
+    );
+    ui.painter().galley(
+        egui::pos2(left, rect.center().y - g.size().y / 2.0),
+        g,
+        pal.text,
+    );
+    resp.on_hover_text("Back").clicked()
+}
+
+/// A right (`way` = 1) or left (-1) pointing chevron.
+fn chevron(ui: &egui::Ui, c: egui::Pos2, way: f32, color: egui::Color32) {
+    ui.painter().add(egui::Shape::line(
+        vec![
+            c + Vec2::new(-2.0 * way, -4.5),
+            c + Vec2::new(2.5 * way, 0.0),
+            c + Vec2::new(-2.0 * way, 4.5),
+        ],
+        Stroke::new(1.5, color),
+    ));
+}
+
+/// A row that opens a menu: name, how many things are in it (or how many are chosen) and a chevron.
+fn menu_row(
+    ui: &mut egui::Ui,
+    name: &str,
+    icon: Option<(IconSpec<'_>, &mut IconCache)>,
+    total: usize,
+    chosen: usize,
+    pal: &Palette,
+) -> bool {
+    let (rect, resp) =
+        ui.allocate_exact_size(Vec2::new(ui.available_width(), ROW_H), Sense::click());
+    if resp.hovered() {
+        ui.painter()
+            .rect_filled(rect, f32::from(pal.radius), pal.hover);
+    }
+    let mut left = rect.left() + 8.0;
+    if let Some((spec, icons)) = icon {
+        let icon_rect = Rect::from_center_size(
+            rect.left_center() + Vec2::new(8.0 + ICON / 2.0, 0.0),
+            Vec2::splat(ICON),
+        );
+        icons.paint(ui, icon_rect, spec, pal.text, pal.accent);
+        left += ICON + 10.0;
+    }
+    let (note, note_color) = match chosen {
+        0 => (total.to_string(), pal.muted),
+        n => (format!("{n} chosen"), pal.accent),
+    };
+    let note = ui
+        .painter()
+        .layout_no_wrap(note, FontId::proportional(12.0), note_color);
+    let note_x = rect.right() - 30.0 - note.size().x;
+    let g = elided(
+        ui,
+        name,
+        FontId::proportional(14.0),
+        pal.text,
+        note_x - left - 10.0,
+    );
+    ui.painter().galley(
+        egui::pos2(left, rect.center().y - g.size().y / 2.0),
+        g,
+        pal.text,
+    );
+    ui.painter().galley(
+        egui::pos2(note_x, rect.center().y - note.size().y / 2.0),
+        note,
+        note_color,
+    );
+    chevron(
+        ui,
+        rect.right_center() - Vec2::new(14.0, 0.0),
+        1.0,
+        pal.muted,
+    );
+    resp.clicked()
 }
 
 /// The icon description for a picker entry.
@@ -586,4 +954,97 @@ fn row<K>(
         );
     }
     resp.clicked()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(path: &[&str], label: &str) -> Place {
+        Place {
+            path: path.iter().map(|s| s.to_string()).collect(),
+            label: label.into(),
+        }
+    }
+
+    #[test]
+    fn a_plugin_decides_its_own_menus() {
+        let given = (vec!["Desk".to_string()], Some("On".to_string()));
+        assert_eq!(
+            places(&[("Desk: On", Some(&given)), ("All off", None)]),
+            vec![at(&["Desk"], "On"), at(&[], "All off")]
+        );
+    }
+
+    #[test]
+    fn a_long_list_without_menus_is_split_by_how_the_names_start() {
+        let names = [
+            "Desk: On",
+            "Desk: Off",
+            "Shelf: On",
+            "Shelf: Off",
+            "Scene: One",
+            "All on",
+            "All off",
+            "Flash",
+            "Reset",
+        ];
+        let items: Vec<_> = names.iter().map(|n| (*n, None)).collect();
+        let got = places(&items);
+        assert_eq!(got[0], at(&["Desk"], "On"));
+        assert_eq!(got[3], at(&["Shelf"], "Off"));
+        // Only one starts this way, so it stays where it is, with its whole name.
+        assert_eq!(got[4], at(&[], "Scene: One"));
+        assert_eq!(got[5], at(&[], "All on"));
+        // A short list is left alone.
+        assert_eq!(places(&items[..4])[0], at(&[], "Desk: On"));
+    }
+
+    #[test]
+    fn pages_list_their_menus_then_their_entries() {
+        let p = vec![
+            at(&["Scenes"], "Live"),
+            at(&[], "Record"),
+            at(&["Sources", "Live"], "Camera"),
+            at(&["Scenes"], "Break"),
+        ];
+        let (menus, here) = page(&p, &[]);
+        assert_eq!(
+            menus,
+            vec![("Scenes".into(), vec![0, 3]), ("Sources".into(), vec![2])]
+        );
+        assert_eq!(here, vec![1]);
+        let (menus, here) = page(&p, &["Sources".to_string()]);
+        assert_eq!((menus, here), (vec![("Live".into(), vec![2])], vec![]));
+    }
+
+    #[test]
+    fn a_list_opens_where_the_choice_is() {
+        let entry = |key: u8| Entry {
+            key,
+            label: String::new(),
+            sub: String::new(),
+            kind: IconKind::App,
+            exe_path: None,
+            available: true,
+            extra: Vec::new(),
+        };
+        let sections = vec![
+            Section {
+                title: "Apps".into(),
+                entries: vec![entry(1)],
+                places: None,
+            },
+            Section {
+                title: "OBS".into(),
+                entries: vec![entry(2), entry(3)],
+                places: Some(vec![at(&["Audio"], "Mic"), at(&["Scenes"], "Live")]),
+            },
+        ];
+        assert_eq!(starting_page(&sections, &[2]), ["OBS", "Audio"]);
+        // Things in different places, or outside any menu: start at the top.
+        assert!(starting_page(&sections, &[2, 3]).is_empty());
+        assert!(starting_page(&sections, &[1]).is_empty());
+        assert!(starting_page(&sections, &[]).is_empty());
+    }
 }
