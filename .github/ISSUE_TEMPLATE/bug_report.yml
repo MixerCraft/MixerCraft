@@ -1,0 +1,173 @@
+name: Report a problem
+description: Something is not working in MixerCraft, a plugin or a profile.
+title: "Problem: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting it. Please fill in every box you can, and attach a full log (steps below).
+
+        > [!CAUTION]
+        > **This page is public. Anything you type or attach can be read by anyone.**
+        > Never post a password, client secret, key or token, and never attach your `Settings` folder.
+
+  - type: markdown
+    attributes:
+      value: |
+        ## Make a full log first
+
+        1. In MixerCraft, open **Settings › Logs**.
+        2. Switch on **Keep a log of what MixerCraft does** and choose **Everything**.
+        3. If the problem is with your controller (knobs, faders, buttons or lights), also switch on **Record every MIDI message**.
+        4. Under **View a log**, choose **Activity** and press **Clear**. Do the same for **MIDI messages** if you switched it on.
+        5. Close MixerCraft, open it again and **do the thing that goes wrong**. Note the time it happened.
+        6. Go back to **Settings › Logs** and press **Open folder**.
+        7. Drag these files into the **Logs** box near the bottom of this form:
+           - `MixerCraft.log` (always)
+           - `MixerCraft-MIDI.log` (controller problems)
+           - `MixerCraft-crash.log` (if it crashed or closed by itself)
+        8. Afterwards, set the level back to **Information** and switch the MIDI log off.
+
+        At **Everything**, what your plugins report is in `MixerCraft.log` too.
+
+        **If MixerCraft will not open**, attach `MixerCraft-crash.log` and `MixerCraft.log` from the `Logs` folder beside `MixerCraft.exe`
+        (or in `%LOCALAPPDATA%\MixerCraft\Logs`).
+
+        If GitHub will not take a file, put it in a `.zip` and attach that.
+
+  - type: markdown
+    attributes:
+      value: |
+        ## Check the files before you attach them
+
+        Open each one in Notepad and look for anything you would not tell a stranger. Replace it with `REMOVED`.
+
+        | What may be in there | For example |
+        |---|---|
+        | Your Windows user name | `C:\Users\yourname\...` |
+        | Names of devices, apps, profiles, scenes and people | "Sam's headphones", a Discord name |
+        | Addresses on your network | `192.168.1.20` |
+        | Files and programs your buttons open, with their arguments | a web address or token typed as an argument |
+        | Anything a plugin printed | plugins from other people may print more than you expect |
+
+        To search quickly, press **Ctrl+F** for: `password`, `secret`, `token`, `key`, `Users\`.
+
+        **Screenshots:** cover passwords and keys. Never show the OBS **Connect Info** window or its QR code, a plugin's **Settings** tab with anything filled in, or your Discord Client Secret.
+
+        **Posted a secret by mistake?** Change it straight away (make a new one in OBS, Discord and so on). Editing or deleting your post is not enough, because copies and edit history may remain.
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is the problem?
+      options:
+        - Mixer (faders, knobs, volume)
+        - Buttons and gestures
+        - Controller, lights or motor faders
+        - Soundboard or recording
+        - Profiles
+        - A plugin
+        - Store or updates
+        - Themes or how it looks
+        - Installing or starting
+        - Website or documentation
+        - Something else
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: The problem in your own words. Copy any message on screen exactly.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What did you expect to happen?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to make it happen
+      placeholder: |
+        1. Open the Buttons page
+        2. Choose ...
+        3. ...
+    validations:
+      required: true
+  - type: dropdown
+    id: often
+    attributes:
+      label: How often does it happen?
+      options:
+        - Every time
+        - Sometimes
+        - It happened once
+    validations:
+      required: true
+  - type: input
+    id: worked
+    attributes:
+      label: Did it work before?
+      description: If it did, say which version, or what changed (an update, a new device).
+  - type: input
+    id: version
+    attributes:
+      label: MixerCraft version
+      description: Bottom right of the window.
+      placeholder: "0.6.1"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      description: Press Windows+R, type winver and press Enter.
+      placeholder: "Windows 11 25H2"
+    validations:
+      required: true
+  - type: input
+    id: controller
+    attributes:
+      label: Controller and profile
+      description: The controller's name and the profile you have loaded. Write "none" if it is not involved.
+      placeholder: "Behringer X-Touch Mini, the profile of the same name"
+    validations:
+      required: true
+  - type: textarea
+    id: plugins
+    attributes:
+      label: Plugins and other software involved
+      description: The name and version of each plugin, and of the program it controls.
+      placeholder: "OBS Studio plugin 1.0.1, OBS 32"
+  - type: input
+    id: time
+    attributes:
+      label: When did it happen?
+      description: The time on your PC, so it can be found in the log.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Drag your log files into this box.
+    validations:
+      required: true
+  - type: textarea
+    id: more
+    attributes:
+      label: Screenshots and anything else
+      description: Drag pictures into this box.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you send
+      options:
+        - label: I have looked through everything I attached and removed passwords, secrets, keys, tokens and personal details.
+          required: true
+        - label: I have not attached my Settings folder.
+          required: true
+        - label: I have searched the existing issues for this problem.
+          required: true
