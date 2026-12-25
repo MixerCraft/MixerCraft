@@ -106,13 +106,8 @@ impl MixerCraft {
                 .color(pal.muted),
             );
             if !release.notes.trim().is_empty() {
-                ui.add_space(8.0);
-                egui::ScrollArea::vertical()
-                    .max_height(140.0)
-                    .auto_shrink([false, true])
-                    .show(ui, |ui| {
-                        ui.label(RichText::new(release.notes.trim()).small());
-                    });
+                ui.add_space(10.0);
+                release_notes(ui, &pal, &release.notes);
             }
             if let Some(fraction) = progress {
                 ui.add_space(12.0);
@@ -219,6 +214,26 @@ impl MixerCraft {
             self.updater.show = true;
         }
     }
+}
+
+/// The "What's new" panel: the release notes, which are written in Markdown, drawn formatted.
+fn release_notes(ui: &mut egui::Ui, pal: &Palette, notes: &str) {
+    egui::Frame::new()
+        .fill(pal.sunken)
+        .stroke(egui::Stroke::new(1.0, pal.divider))
+        .corner_radius(f32::from(pal.radius) + 4.0)
+        .inner_margin(12.0)
+        .show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.label(RichText::new("What's new").strong().size(15.0));
+            ui.add_space(6.0);
+            egui::ScrollArea::vertical()
+                .max_height(220.0)
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    crate::markdown::show(ui, &crate::markdown::parse(notes), pal);
+                });
+        });
 }
 
 /// Black or white, whichever reads better on `fill`.
