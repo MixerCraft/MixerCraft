@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.1
+
+* A plugin's **Settings** tab lists its settings in the plugin's own order, not alphabetically.
+
 ## 0.6.0
 
 * In the lists where you choose what a channel or button does, each plugin is one row that opens its own menu, with

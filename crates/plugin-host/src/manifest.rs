@@ -1,5 +1,6 @@
 //! `plugin.json`. Field rules mirror `plugin.schema.json` and `midi-mixer-cli`'s validation.
 
+use indexmap::IndexMap;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -29,9 +30,9 @@ pub struct Manifest {
         skip_serializing_if = "Option::is_none"
     )]
     pub remote_icon: Option<String>,
-    /// Ordered by key so the settings page is stable.
+    /// In the order `plugin.json` declares them, which is the order the Settings tab shows.
     #[serde(default)]
-    pub settings: BTreeMap<String, SettingDef>,
+    pub settings: IndexMap<String, SettingDef>,
     /// MixerCraft-only extras. MIDI Mixer ignores this block, so a `.mc` plugin stays loadable there.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mixercraft: Option<MixerCraftInfo>,
@@ -248,6 +249,19 @@ mod tests {
         "meterMultiplier": { "label": "Meter Scaling Multiplier", "type": "text", "fallback": "1" }
       }
     }"#;
+
+    #[test]
+    fn settings_keep_the_order_the_plugin_declares() {
+        let m = Manifest::parse(
+            r#"{"id":"a.b","name":"B","version":"1.0.0","author":"me","main":"i.js","settings":{
+                "zulu":{"label":"Z","type":"text"},
+                "port":{"label":"Port","type":"text"},
+                "password":{"label":"Password","type":"password"}}}"#,
+        )
+        .unwrap();
+        let keys: Vec<_> = m.settings.keys().map(String::as_str).collect();
+        assert_eq!(keys, ["zulu", "port", "password"]);
+    }
 
     #[test]
     fn parses_the_real_obs_plugin_manifest() {

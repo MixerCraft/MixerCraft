@@ -2346,6 +2346,7 @@ name = "mixercraft-plugin-host"
 version = "0.6.0"
 dependencies = [
  "flate2",
+ "indexmap",
  "log",
  "serde",
  "serde_json",
