@@ -158,11 +158,15 @@ MixerCraft.exe
 Settings\     your settings and plugin data
 Profiles\     controller profiles
 Plugins\      installed plugins
+Defaults\     the profiles and plugins that come with MixerCraft, each copied in once
 Themes\       your themes
 Sounds\       soundboard files; recordings are in Sounds\Recordings
 Logs\         log files
 Node\         Node.js, used to run plugins
 ```
+
+Updating never touches your `Profiles` or `Plugins`: what you import or create stays, and what you delete stays
+deleted.
 
 If the program folder cannot be written to, the same folders are made in `%LOCALAPPDATA%\MixerCraft`.
 Set the `MIXERCRAFT_HOME` environment variable to keep them somewhere else.
