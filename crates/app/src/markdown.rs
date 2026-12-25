@@ -282,6 +282,9 @@ fn rich(seg: &Seg, size: f32, pal: &Palette, base: egui::Color32) -> RichText {
 
 /// Draw a line of text runs, wrapping as needed.
 fn inline(ui: &mut egui::Ui, segs: &[Seg], size: f32, pal: &Palette, base: egui::Color32) {
+    // A row starts as tall as a button, which would set the first line of a wrapped paragraph
+    // further from the second than the rest are from each other.
+    let button_height = std::mem::replace(&mut ui.spacing_mut().interact_size.y, 0.0);
     ui.horizontal_wrapped(|ui| {
         ui.spacing_mut().item_spacing.x = 0.0;
         for seg in segs {
@@ -316,6 +319,7 @@ fn inline(ui: &mut egui::Ui, segs: &[Seg], size: f32, pal: &Palette, base: egui:
             }
         }
     });
+    ui.spacing_mut().interact_size.y = button_height;
 }
 
 /// Draw one block.
