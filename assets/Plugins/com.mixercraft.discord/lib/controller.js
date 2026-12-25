@@ -7,6 +7,11 @@
 const SCOPES = ["rpc", "rpc.activities.write", "rpc.voice.read", "rpc.voice.write"];
 const MAX_PEOPLE = 15;
 const CLIENT_ID_PRESENCE = "802892683936268328";
+/** How often to ask Discord which voice channel you are in, in case it did not say. */
+const CHANNEL_POLL_MS = 3000;
+/** How long to wait before trying again after Discord closes. */
+const RECONNECT_MS = 10_000;
+const NOT_RUNNING = "Disconnected; couldn't find Discord running";
 
 /** Toggles Discord exposes as plain booleans: [id, button label, voice-settings key]. */
 const TOGGLES = [
@@ -53,6 +58,9 @@ class Controller {
     this.subs = [];
     this.me = null;
     this.timer = null;
+    this.poll = null;
+    this.asking = null; // the channel check under way, if any
+    this.askAgain = false;
   }
 
   setStatus(text) {
@@ -101,7 +109,7 @@ class Controller {
     try {
       await rpc.connect(clientId);
     } catch (err) {
-      this.setStatus("Disconnected; couldn't find Discord running");
+      this.setStatus(NOT_RUNNING);
       throw err;
     }
 
@@ -129,6 +137,9 @@ class Controller {
       this.store.set(rpc.accessToken);
     }
     this.me = rpc.user?.id ?? null;
+    rpc.on?.("disconnected", () => {
+      if (this.rpc === rpc) void this.lost().catch(console.error);
+    });
 
     this.setStatus("Syncing voice settings...");
     await rpc.subscribe("VOICE_SETTINGS_UPDATE", (data) => this.sync(data));
@@ -139,17 +150,39 @@ class Controller {
     this.timer = setInterval(() => void this.sync().catch(() => {}), 30_000);
 
     // Voice channel (for per-person faders). Optional: failing here never takes the rest down.
+    // Discord's announcements are used to react at once, but they can be missed (the library files
+    // them under a key that Discord's messages may not match), so the channel is also checked often.
+    rpc.transport?.on?.("message", (m) => {
+      if (m?.cmd === "DISPATCH" && /^VOICE_(CHANNEL|STATE)_/.test(m.evt)) void this.checkChannel();
+    });
+    this.poll = setInterval(() => void this.checkChannel(), CHANNEL_POLL_MS);
     try {
-      await rpc.subscribe("VOICE_CHANNEL_SELECT", (d) => void this.joinChannel(d?.channel_id).catch(console.error));
-      const current = await rpc.request("GET_SELECTED_VOICE_CHANNEL");
-      await this.joinChannel(current?.id);
+      await rpc.subscribe("VOICE_CHANNEL_SELECT", () => void this.checkChannel());
     } catch (err) {
-      console.warn("Per-person volume is unavailable:", err?.message ?? err);
+      console.warn("Discord won't announce channel changes:", err?.message ?? err);
     }
+    await this.checkChannel();
+  }
+
+  /** Discord closed or restarted: drop everything it gave us, and keep trying to get back. */
+  async lost() {
+    await this.disconnect("Discord closed; waiting for it to come back");
+    this.retryLater();
+  }
+
+  retryLater() {
+    clearTimeout(this.retry);
+    this.retry = setTimeout(async () => {
+      await this.connect().catch(console.error);
+      // Only when Discord is not there yet. A refused login must not ask again and again.
+      if (this.status === NOT_RUNNING) this.retryLater();
+    }, RECONNECT_MS);
   }
 
   async disconnect(status = "Disconnected") {
     if (this.timer) clearInterval(this.timer);
+    if (this.poll) clearInterval(this.poll);
+    clearTimeout(this.retry);
     const { rpc, presence } = this;
     for (const b of Object.values(this.buttons)) b.remove();
     for (const f of Object.values(this.faders)) f.remove();
@@ -260,33 +293,83 @@ class Controller {
 
   // ---- people in the voice channel ----------------------------------------------------------
 
-  async joinChannel(id) {
-    await Promise.allSettled(this.subs.map((s) => s.unsubscribe()));
-    this.subs = [];
-    for (const p of this.people.values()) p.assignment.remove();
-    this.people.clear();
-    this.channel = null;
-    if (!id) return this.draw();
-
-    const channel = await this.rpc.getChannel(id);
-    this.channel = { id, name: channel?.name || "Voice channel" };
-    for (const vs of channel?.voice_states ?? []) this.personUpdate(vs);
-    for (const ev of ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE"]) {
-      this.subs.push(await this.rpc.subscribe(ev, { channel_id: id }, (vs) => this.personUpdate(vs)));
+  /** Ask Discord where you are and bring the people's faders up to date. One check at a time. */
+  checkChannel() {
+    if (this.asking) {
+      this.askAgain = true;
+      return this.asking;
     }
-    this.subs.push(await this.rpc.subscribe("VOICE_STATE_DELETE", { channel_id: id }, (vs) => this.personLeft(vs)));
-    this.draw();
+    const rpc = this.rpc;
+    if (!rpc) return Promise.resolve();
+    const check = async () => {
+      do {
+        this.askAgain = false;
+        const channel = await rpc.request("GET_SELECTED_VOICE_CHANNEL");
+        if (this.rpc !== rpc) return; // disconnected while waiting
+        await this.showChannel(channel);
+      } while (this.askAgain && this.rpc === rpc);
+    };
+    const asking = check()
+      .catch((err) => console.warn("Per-person volume is unavailable:", err?.message ?? err))
+      .finally(() => { if (this.asking === asking) this.asking = null; });
+    this.asking = asking;
+    return asking;
   }
 
+  async showChannel(channel) {
+    const id = channel?.id ?? null;
+    let changed = false;
+    if (id !== (this.channel?.id ?? null)) {
+      const old = this.subs;
+      this.subs = [];
+      for (const p of this.people.values()) p.assignment.remove();
+      this.people.clear();
+      this.channel = id ? { id, name: "" } : null;
+      changed = true;
+      await Promise.allSettled(old.map((s) => s.unsubscribe()));
+      if (id) await this.watch(id);
+    }
+    if (!this.channel) {
+      if (changed) this.draw();
+      return;
+    }
+    const name = channel.name || "Voice channel";
+    changed = changed || name !== this.channel.name;
+    this.channel.name = name;
+    const states = channel.voice_states ?? [];
+    const here = new Set(states.map((vs) => vs?.user?.id));
+    for (const [userId, p] of this.people) {
+      if (here.has(userId)) continue;
+      p.assignment.remove();
+      this.people.delete(userId);
+      changed = true;
+    }
+    for (const vs of states) changed = this.personUpdate(vs) || changed;
+    if (changed) this.draw();
+  }
+
+  /** Ask Discord to announce people joining, leaving and changing in a channel. */
+  async watch(id) {
+    for (const ev of ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE"]) {
+      try {
+        this.subs.push(await this.rpc.subscribe(ev, { channel_id: id }, () => void this.checkChannel()));
+      } catch (err) {
+        console.warn("Discord won't announce", ev, err?.message ?? err);
+      }
+    }
+  }
+
+  /** Add or update one person. Returns true when something visible changed. */
   personUpdate(vs) {
     const id = vs?.user?.id;
-    if (!id || id === this.me) return;
+    if (!id || id === this.me) return false;
     const name = vs.nick || vs.user.global_name || vs.user.username || id;
     const volume = vs.volume ?? 100;
     const mute = Boolean(vs.mute);
     let p = this.people.get(id);
-    if (!p) {
-      if (this.people.size >= MAX_PEOPLE) return;
+    const added = !p;
+    if (added) {
+      if (this.people.size >= MAX_PEOPLE) return false;
       const assignment = new this.mm.Assignment("user:" + id, { name: "Discord: " + name, throttle: 150 })
         .on("volumeChanged", (level) => {
           assignment.volume = level;
@@ -303,19 +386,11 @@ class Controller {
         this.mixercraft.group("user:" + id, ["People in voice"], name);
       }
     }
+    if (!added && p.name === name && p.volume === volume && p.mute === mute) return false;
     Object.assign(p, { name, volume, mute });
     p.assignment.volume = clamp01(volume / 200);
     p.assignment.muted = mute;
-    this.draw();
-  }
-
-  personLeft(vs) {
-    const id = vs?.user?.id;
-    const p = this.people.get(id);
-    if (!p) return;
-    p.assignment.remove();
-    this.people.delete(id);
-    this.draw();
+    return true;
   }
 
   async togglePersonMute(id) {

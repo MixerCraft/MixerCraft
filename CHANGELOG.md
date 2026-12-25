@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.2
+
+* Emoji, symbols and other scripts in names from plugins, apps and devices show instead of empty boxes.
+* Discord plugin 1.1.1: the people faders follow you to another voice channel, and the plugin reconnects after Discord restarts.
+
 ## 0.6.1
 
 * The list of channel targets and button actions returns to its full height after going back from a short sub-menu.
