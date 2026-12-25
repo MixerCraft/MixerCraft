@@ -183,6 +183,8 @@ pub struct MixerCraft {
     tray_error: Option<String>,
     /// Minimise to the taskbar on the first frame (start minimised, no tray).
     start_minimize: bool,
+    /// Until when a window that starts hidden or minimised is told so again (see `window_policy`).
+    start_settling: Option<Instant>,
     /// The window is hidden in the tray.
     hidden: bool,
     /// Quit was chosen, so closing the window must really close it.
@@ -460,6 +462,7 @@ impl MixerCraft {
             tray: None,
             tray_error: None,
             start_minimize: false,
+            start_settling: None,
             hidden: false,
             quitting: false,
             ignore_minimize_until: Instant::now(),
@@ -554,6 +557,9 @@ impl MixerCraft {
         let start = crate::prefs::peek_startup(&app.paths.settings);
         app.hidden = start.minimized && start.tray;
         app.start_minimize = start.minimized && !start.tray;
+        app.start_settling = start
+            .minimized
+            .then(|| Instant::now() + shell::START_SETTLE);
         if !diag::safe_mode() {
             diag::step("loading plugins");
             app.reload_plugins();
