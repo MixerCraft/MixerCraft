@@ -417,9 +417,10 @@ impl MixerCraft {
             Action::Plugin {
                 plugin_id,
                 button_id,
+                amount,
             } => {
                 if let Some(p) = self.plugin_mut(plugin_id) {
-                    p.press(button_id, ButtonKind::Generic);
+                    p.press_button(button_id, *amount);
                 }
                 Ok(())
             }
