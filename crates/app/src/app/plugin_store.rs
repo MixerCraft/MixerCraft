@@ -31,7 +31,7 @@ impl MixerCraft {
     }
 
     /// Download a plugin from the store, check it and install it.
-    fn install_from_store(&mut self, ctx: &egui::Context, info: &PluginInfo) {
+    pub(super) fn install_from_store(&mut self, ctx: &egui::Context, info: &PluginInfo) {
         let Some(base) = self
             .store_ui
             .plugins
@@ -57,7 +57,12 @@ impl MixerCraft {
         self.store_ui.plugins.busy.remove(&info.id);
         let bytes = match result {
             Ok(b) => b,
-            Err(e) => return self.notify(format!("Could not download “{}”: {e}", info.name)),
+            Err(e) => {
+                return self.plugin_install_failed(
+                    info,
+                    format!("Could not download “{}”: {e}", info.name),
+                );
+            }
         };
         let ext = if info.file.ends_with(".mc") {
             "mc"
@@ -67,7 +72,14 @@ impl MixerCraft {
         let _ = std::fs::create_dir_all(&self.paths.plugins);
         let temp = self.paths.plugins.join(format!(".download.{ext}"));
         if let Err(e) = std::fs::write(&temp, &bytes) {
-            return self.notify(format!("Could not save the download: {e}"));
+            return self.plugin_install_failed(info, format!("Could not save the download: {e}"));
+        }
+        // A running plugin holds its folder open, so it stops while the files are replaced.
+        let old = self.plugins.iter().position(|p| p.id() == info.id);
+        let old_dir = old.map(|i| self.plugins[i].installed.dir.clone());
+        let was_running = old.is_some_and(|i| self.plugins[i].is_running());
+        if let Some(i) = old {
+            self.plugins[i].stop();
         }
         let installed = mixercraft_plugin_host::package::install_package_for(
             &temp,
@@ -79,20 +91,46 @@ impl MixerCraft {
             // The package must be the plugin the store said it was.
             Ok(p) if p.manifest.id != info.id => {
                 let _ = std::fs::remove_dir_all(&p.dir);
-                self.notify(format!(
-                    "“{}” is not what the store listed (it is {}); not installed",
-                    info.name, p.manifest.id
-                ));
+                self.plugin_install_failed(
+                    info,
+                    format!(
+                        "“{}” is not what the store listed (it is {}); not installed",
+                        info.name, p.manifest.id
+                    ),
+                );
             }
             Ok(p) => {
+                // A copy that was in a differently named folder would hide the new one.
+                if let Some(dir) = old_dir
+                    && dir != p.dir
+                    && dir.starts_with(&self.paths.plugins)
+                {
+                    let _ = std::fs::remove_dir_all(dir);
+                }
                 self.after_plugin_installed(&p.manifest.id);
                 self.notify(format!(
                     "Installed plugin {} {}",
                     p.manifest.name, p.manifest.version
                 ));
             }
-            Err(e) => self.notify(format!("Could not install “{}”: {e}", info.name)),
+            Err(e) => {
+                self.plugin_install_failed(info, format!("Could not install “{}”: {e}", info.name));
+            }
         }
+        if was_running
+            && let Some(i) = self.plugins.iter().position(|p| p.id() == info.id)
+            && !self.plugins[i].is_running()
+        {
+            self.start_plugin(i);
+        }
+    }
+
+    /// Say why a plugin could not be installed, and keep it for the updates window.
+    fn plugin_install_failed(&mut self, info: &PluginInfo, why: String) {
+        self.plugin_updates
+            .failed
+            .insert(info.id.clone(), why.clone());
+        self.notify(why);
     }
 
     /// Pick up a freshly installed (or updated) plugin. A copy that was running is stopped before its

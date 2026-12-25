@@ -1524,3 +1524,64 @@ fn a_viewed_profile_is_edited_and_saved_without_loading_it() {
     assert!(app.view.is_none());
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn plugin_updates_are_offered_skipped_and_installed() {
+    let (mut app, root) = app("plugin-updates");
+    let ctx = egui::Context::default();
+    let v1 = package("test.demo", "1.0.0");
+    app.finish_plugin_install(&info_for(&v1, "test.demo", "1.0.0"), Ok(v1));
+    let v2 = package("test.demo", "1.1.0");
+    let draw = |app: &mut MixerCraft| {
+        let mut out = ctx.run_ui(egui::RawInput::default(), |ui| app.plugin_update_window(ui));
+        out.textures_delta.clear();
+    };
+    let newer = info_for(&v2, "test.demo", "1.1.0");
+    let answer = |app: &mut MixerCraft, info: &PluginInfo, asked: bool| {
+        app.store_ui.plugins.catalog = Some(PluginCatalog {
+            base: pi::SITE_BASE.into(),
+            plugins: vec![info.clone()],
+            cached: false,
+        });
+        app.store_ui.plugins.state = CatalogState::Loading;
+        app.check_plugin_updates(&ctx, asked);
+        app.plugin_check_finished(None);
+    };
+
+    answer(&mut app, &newer, false);
+    assert!(app.plugin_updates.show, "a newer version is offered");
+    assert_eq!(app.plugin_updates.listed, ["test.demo"]);
+    draw(&mut app);
+
+    // A skipped version stays quiet at start-up, but a check by hand still shows it.
+    app.plugin_updates.show = false;
+    app.store.update(|p| {
+        p.updates
+            .skipped_plugins
+            .insert("test.demo".into(), "1.1.0".into());
+    });
+    answer(&mut app, &newer, false);
+    assert!(!app.plugin_updates.show);
+    answer(&mut app, &newer, true);
+    assert!(app.plugin_updates.show);
+
+    // One that needs a newer MixerCraft is not pushed at start-up.
+    let too_new = PluginInfo {
+        version: "1.2.0".into(),
+        min_version: Some("999.0.0".into()),
+        ..newer.clone()
+    };
+    app.plugin_updates.show = false;
+    answer(&mut app, &too_new, false);
+    assert!(!app.plugin_updates.show);
+    assert!(app.plugin_updates_found()[0].needs.is_some());
+
+    // A failed download is remembered for the window; installing clears the offer.
+    app.finish_plugin_install(&newer, Err("offline".into()));
+    assert!(app.plugin_updates.failed.contains_key("test.demo"));
+    answer(&mut app, &newer, true);
+    app.finish_plugin_install(&newer, Ok(v2));
+    assert!(app.plugin_updates_found().is_empty());
+    draw(&mut app);
+    let _ = std::fs::remove_dir_all(root);
+}

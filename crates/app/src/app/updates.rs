@@ -177,6 +177,7 @@ impl MixerCraft {
         let mut check = self.store.get().updates.check;
         let mut check_now = false;
         let mut show = false;
+        let mut check_plugins = false;
         card(ui, pal, "Updates", |ui| {
             ui.label(format!("You have MixerCraft {}.", crate::update::CURRENT));
             widgets::toggle(ui, &mut check, "Check for new versions automatically");
@@ -194,6 +195,15 @@ impl MixerCraft {
                 };
                 ui.label(RichText::new(status).color(pal.muted));
             });
+            ui.horizontal(|ui| {
+                check_plugins = ui
+                    .add_enabled(
+                        !self.plugin_updates.checking,
+                        egui::Button::new("Check plugins"),
+                    )
+                    .clicked();
+                ui.label(RichText::new(&self.plugin_updates.status).color(pal.muted));
+            });
         });
         ui.add_space(10.0);
         if check != self.store.get().updates.check {
@@ -202,6 +212,9 @@ impl MixerCraft {
         if check_now {
             self.updater.check(ui.ctx(), true);
         }
+        if check_plugins {
+            self.check_plugin_updates(ui.ctx(), true);
+        }
         if show {
             self.updater.show = true;
         }
@@ -209,7 +222,7 @@ impl MixerCraft {
 }
 
 /// Black or white, whichever reads better on `fill`.
-fn ink_on(fill: egui::Color32) -> egui::Color32 {
+pub(super) fn ink_on(fill: egui::Color32) -> egui::Color32 {
     let light =
         0.299 * f32::from(fill.r()) + 0.587 * f32::from(fill.g()) + 0.114 * f32::from(fill.b());
     if light > 150.0 {
