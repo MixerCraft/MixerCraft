@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.6.3
+
+* Discord plugin 1.1.2: the people faders no longer get stuck when you change voice channel.
+
 ## 0.6.2
 
 * Emoji, symbols and other scripts in names from plugins, apps and devices show instead of empty boxes.

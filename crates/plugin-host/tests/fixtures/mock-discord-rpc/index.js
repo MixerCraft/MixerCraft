@@ -31,7 +31,8 @@ class Client {
   async subscribe(ev, args, cb) {
     if (!cb) { cb = args; args = undefined; }
     subs.set(ev, cb);
-    return { unsubscribe: async () => { subs.delete(ev); } };
+    // Like real Discord can, it never answers when told to stop for a channel you have left.
+    return { unsubscribe: () => { subs.delete(ev); return new Promise(() => {}); } };
   }
   async getVoiceSettings() { return JSON.parse(JSON.stringify(state)); }
   async setVoiceSettings(a) { mock({ setVoiceSettings: a }); }
