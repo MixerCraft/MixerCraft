@@ -12,8 +12,12 @@ if (Test-Path $dist) { Remove-Item -Recurse -Force $dist }
 New-Item -ItemType Directory -Force $dist | Out-Null
 
 Copy-Item "target\release\MixerCraft.exe" $dist
-foreach ($folder in "Node", "Plugins", "Profiles") {
-    Copy-Item -Recurse "assets\$folder" "$dist\$folder"
+Copy-Item -Recurse "assets\Node" "$dist\Node"
+# Profiles and plugins go to Defaults\, so that unpacking an update never touches the user's own
+# Profiles\ and Plugins\ folders. MixerCraft copies each one across once.
+New-Item -ItemType Directory -Force "$dist\Defaults" | Out-Null
+foreach ($folder in "Plugins", "Profiles") {
+    Copy-Item -Recurse "assets\$folder" "$dist\Defaults\$folder"
 }
 Copy-Item -Recurse docs "$dist\docs"
 Copy-Item README.md, CHANGELOG.md $dist
