@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.5.1.1
+
+* A plugin now always receives the position a knob or fader stops at.
+
 ## 0.5.1
 
 * Click a profile to view and edit it without loading it. Press **Load** to use it.
