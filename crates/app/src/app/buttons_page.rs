@@ -175,6 +175,7 @@ impl MixerCraft {
             Action::Plugin {
                 plugin_id,
                 button_id,
+                ..
             } => match self
                 .plugins
                 .iter()
@@ -294,6 +295,7 @@ impl MixerCraft {
                         .map(|id| Action::Plugin {
                             plugin_id: p.id().into(),
                             button_id: id.clone(),
+                            amount: None,
                         })
                         .collect(),
                 );
@@ -594,6 +596,39 @@ impl MixerCraft {
                                 }
                         ui.horizontal(|ui| {
                             match &action {
+                                Action::Plugin {
+                                    plugin_id,
+                                    button_id,
+                                    amount,
+                                } => {
+                                    let spec = self
+                                        .plugins
+                                        .iter()
+                                        .find(|p| p.id() == plugin_id)
+                                        .and_then(|p| p.button_types.get(button_id))
+                                        .and_then(|b| b.amount.clone());
+                                    if let Some(spec) = spec {
+                                        let mut n = amount.unwrap_or(spec.default);
+                                        ui.label(&spec.label);
+                                        let field = egui::DragValue::new(&mut n)
+                                            .range(spec.min..=spec.max)
+                                            .suffix(&spec.suffix);
+                                        if ui
+                                            .add(field)
+                                            .on_hover_text("Click to type a number, or drag")
+                                            .changed()
+                                        {
+                                            self.set_button_action(
+                                                key,
+                                                &Action::Plugin {
+                                                    plugin_id: plugin_id.clone(),
+                                                    button_id: button_id.clone(),
+                                                    amount: Some(n),
+                                                },
+                                            );
+                                        }
+                                    }
+                                }
                                 Action::RunFile { path, args } => {
                                     let (mut p, mut a) = (path.clone(), args.clone());
                                     let changed = ui
