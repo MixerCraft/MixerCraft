@@ -367,7 +367,7 @@ pub(super) struct Live {
 }
 
 /// A titled box of related settings.
-fn group_box<R>(
+pub(super) fn group_box<R>(
     ui: &mut egui::Ui,
     pal: &Palette,
     title: &str,
@@ -908,8 +908,20 @@ fn fader_tab(
             .color(pal.muted),
         );
         ui.add_space(4.0);
-        feed_row(ui, "Volume lights (rings, LED bars)", &mut c.ring, pal);
-        feed_row(ui, "Level lights (meters)", &mut c.meter, pal);
+        feed_row(
+            ui,
+            "Volume lights (rings, LED bars)",
+            &mut c.ring,
+            pal,
+            "Profile default",
+        );
+        feed_row(
+            ui,
+            "Level lights (meters)",
+            &mut c.meter,
+            pal,
+            "Profile default",
+        );
     });
     ui.add_space(6.0);
     group_box(ui, pal, "Outputs", |ui| {
@@ -994,18 +1006,33 @@ fn fader_tab(
 }
 
 /// One row: what a set of the profile's lights shows, and whether it is inverted.
-fn feed_row(ui: &mut egui::Ui, label: &str, f: &mut FeedConfig, pal: &Palette) {
+/// One "what does this light show" row. `unset` names the first choice, the one that leaves it
+/// to the level above.
+pub(super) fn feed_row(
+    ui: &mut egui::Ui,
+    label: &str,
+    f: &mut FeedConfig,
+    pal: &Palette,
+    unset: &str,
+) {
     ui.horizontal(|ui| {
         ui.label(RichText::new(label).color(pal.text));
     });
+    let name = |m: Feed| {
+        if m == Feed::Default {
+            unset.to_string()
+        } else {
+            m.label().to_string()
+        }
+    };
     ui.horizontal(|ui| {
         egui::ComboBox::from_id_salt(("feed", label))
             .icon(crate::widgets::chevron)
             .width(280.0)
-            .selected_text(f.feed.label())
+            .selected_text(name(f.feed))
             .show_ui(ui, |ui| {
                 for m in Feed::ALL {
-                    ui.selectable_value(&mut f.feed, m, m.label());
+                    ui.selectable_value(&mut f.feed, m, name(m));
                 }
             });
         crate::widgets::toggle(ui, &mut f.invert, "Invert")
