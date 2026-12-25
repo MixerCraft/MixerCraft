@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.5.5
+
+* The plugin store shows each plugin's icon.
+* The update window shows what's new with proper formatting.
+
 ## 0.5.4
 
 * **Start minimised** now works: the window stays in the tray, or on the taskbar, when MixerCraft starts.
