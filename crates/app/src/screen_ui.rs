@@ -169,10 +169,11 @@ fn node(ui: &mut egui::Ui, v: &Value, st: &mut ScreenState, cx: &mut Cx<'_>, dep
         }
         "toggle" => {
             let mut on = local(st, &id, v.get("value")).as_bool().unwrap_or(false);
-            let resp = ui.add_enabled(
-                enabled,
-                egui::Checkbox::new(&mut on, clip(str_of(v, "label"))),
-            );
+            let resp = ui
+                .add_enabled_ui(enabled, |ui| {
+                    crate::widgets::toggle(ui, &mut on, clip(str_of(v, "label")))
+                })
+                .inner;
             tip(resp.clone(), v);
             if resp.changed() && !id.is_empty() {
                 st.local.insert(id.clone(), Value::Bool(on));
