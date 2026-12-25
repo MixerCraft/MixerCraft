@@ -43,6 +43,52 @@ pub struct PluginInfo {
     pub screens: bool,
     /// `mc` or `midiMixerPlugin`.
     pub format: String,
+    /// The plugin's icon: a small PNG as base64 (see [`icon_pixels`]).
+    pub icon: Option<String>,
+}
+
+/// Largest icon drawn, in pixels each way.
+const MAX_ICON_SIDE: u32 = 256;
+
+/// An index icon as (width, height, RGBA pixels). `None` for anything that is not a modest PNG:
+/// like everything else in the index it is untrusted, so its size is checked before it is unpacked.
+pub fn icon_pixels(base64: &str) -> Option<([usize; 2], Vec<u8>)> {
+    if base64.len() > 80 * 1024 {
+        return None;
+    }
+    let png = from_base64(base64)?;
+    // A PNG starts with its signature, then the IHDR chunk holding the width and height.
+    let side = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?));
+    let (w, h) = (side(16)?, side(20)?);
+    if !png.starts_with(b"\x89PNG\r\n\x1a\n") || w.max(h) > MAX_ICON_SIDE || w.min(h) == 0 {
+        return None;
+    }
+    let pm = tiny_skia::Pixmap::decode_png(&png).ok()?;
+    let size = [pm.width() as usize, pm.height() as usize];
+    Some((size, pm.take_demultiplied()))
+}
+
+/// Standard base64, with or without its padding.
+fn from_base64(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len() / 4 * 3);
+    let (mut bits, mut count) = (0u32, 0);
+    for c in text.trim_end_matches('=').bytes() {
+        let v = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        bits = bits << 6 | u32::from(v);
+        count += 6;
+        if count >= 8 {
+            count -= 8;
+            out.push((bits >> count) as u8);
+        }
+    }
+    Some(out)
 }
 
 /// The list of plugins the store offers.
@@ -174,6 +220,31 @@ mod tests {
         assert!(list[0].screens);
         assert_eq!(list[0].homepage.as_deref(), Some("https://example.com"));
         assert_eq!(list[1].homepage, None, "only web links survive");
+    }
+
+    #[test]
+    fn icons_are_read_and_bad_ones_ignored() {
+        // A 1 x 1 PNG.
+        let png = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+        let (size, rgba) = icon_pixels(png).unwrap();
+        assert_eq!((size, rgba.len()), ([1, 1], 4));
+        assert_eq!(from_base64("aGVsbG8=").unwrap(), b"hello");
+        assert!(icon_pixels("aGVsbG8=").is_none(), "not a PNG");
+        assert!(icon_pixels("not base64!").is_none());
+        // The same header claiming to be enormous is refused before it is unpacked.
+        let mut huge = from_base64(png).unwrap();
+        huge[16..20].copy_from_slice(&100_000u32.to_be_bytes());
+        let text: String = {
+            const A: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+            huge.chunks(3)
+                .flat_map(|c| {
+                    let n =
+                        c.iter().fold(0u32, |n, b| n << 8 | u32::from(*b)) << (8 * (3 - c.len()));
+                    (0..=c.len()).map(move |i| A[(n >> (18 - 6 * i) & 63) as usize] as char)
+                })
+                .collect()
+        };
+        assert!(icon_pixels(&text).is_none());
     }
 
     #[test]
