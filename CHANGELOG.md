@@ -3,6 +3,8 @@
 ## 0.5.2
 
 * A plugin now always receives the position a knob or fader stops at.
+* A plugin button can take a number that you type on the button, such as how far to change a light.
+* On/off settings on plugin screens are switches.
 
 ## 0.5.1
 
