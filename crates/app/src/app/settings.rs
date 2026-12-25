@@ -192,6 +192,17 @@ impl MixerCraft {
             }
         });
 
+        card(ui, pal, "MIDI controller", |ui| {
+            let mut on = self.store.get().general.without_midi;
+            if crate::widgets::toggle(ui, &mut on, "Use without a MIDI device").changed() {
+                self.store.update(|p| p.general.without_midi = on);
+            }
+            note(
+                ui,
+                pal,
+                "Hides the warning when no controller is found. Some things need a controller, such as recording. A controller still connects by itself when you plug it in.",
+            );
+        });
         card(ui, pal, "Mixer colours", |ui| self.colour_settings(ui, pal));
         card(ui, pal, "Scribble strips", |ui| {
             self.scribble_settings(ui, pal)
