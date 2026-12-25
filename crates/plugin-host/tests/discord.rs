@@ -187,7 +187,7 @@ fn the_discord_plugin_controls_voice_settings_and_people() {
 
     // The plugin's own screen lists the channel and reacts to its controls.
     let PluginEvent::Screen { tree, .. } = r.wait("a screen that lists the channel", |e| {
-        matches!(e, PluginEvent::Screen { tree, .. } if tree.to_string().contains("In Lobby") && tree.to_string().contains("pv:2"))
+        matches!(e, PluginEvent::Screen { tree, .. } if tree.to_string().contains("In Lobby") && tree.to_string().contains("user:2"))
     }) else {
         unreachable!()
     };

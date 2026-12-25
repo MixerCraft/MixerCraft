@@ -364,7 +364,7 @@ fn block(ui: &mut egui::Ui, b: &Block, pal: &Palette, depth: usize) {
                     let marker = match start {
                         Some(n) => format!("{}.", n + i as u64),
                         None if depth == 0 => "•".to_string(),
-                        None => "◦".to_string(),
+                        None => "–".to_string(),
                     };
                     ui.add_sized(
                         [22.0, 18.0],

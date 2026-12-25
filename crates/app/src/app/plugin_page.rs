@@ -1,6 +1,8 @@
 //! Installing, starting and configuring plugins, and the Plugins page.
 
 use super::*;
+use crate::screen_ui::ChannelEvent;
+use mixercraft_plugin_host::ButtonKind;
 
 impl MixerCraft {
     /// Look in the Plugins folder again, keeping running plugins running.
@@ -419,13 +421,18 @@ impl MixerCraft {
             PluginTab::Screen => {
                 let pal = self.style.palette.clone();
                 let sid = self.plugin_screen.clone();
-                let mut events = Vec::new();
+                let mut done = crate::screen_ui::Done::default();
+                let mut channels = self.plugins[i].strip_channels();
+                let [r, g, b] = self.store.get().mixer.colours.assigned;
+                for c in channels.values_mut() {
+                    c.lit = Some(Color32::from_rgb(r, g, b));
+                }
                 match self.plugins[i].screens.get_mut(&sid) {
                     Some(state) => {
                         egui::ScrollArea::both()
                             .auto_shrink([false, false])
                             .show(ui, |ui| {
-                                events = crate::screen_ui::show(ui, state, &pal);
+                                done = crate::screen_ui::show(ui, state, &pal, &channels);
                             });
                     }
                     None => {
@@ -438,8 +445,16 @@ impl MixerCraft {
                         self.plugin_tab = PluginTab::Info;
                     }
                 }
-                for (element, value) in events {
+                for (element, value) in done.events {
                     self.plugins[i].send_screen_event(&sid, &element, value);
+                }
+                for event in done.channels {
+                    match event {
+                        ChannelEvent::Volume(id, volume) => {
+                            self.plugins[i].send_volume(&id, volume);
+                        }
+                        ChannelEvent::Mute(id) => self.plugins[i].press(&id, ButtonKind::Mute),
+                    }
                 }
             }
             PluginTab::Log => {
@@ -558,6 +573,9 @@ impl MixerCraft {
             self.plugins[i].settings_button(&k);
         }
         if !edits.is_empty() {
+            if self.plugins[i].is_running() {
+                self.plugins[i].settings_changed = true;
+            }
             self.store.update(|p| {
                 let m = p.plugins.values.entry(id.clone()).or_default();
                 for (k, v) in edits {
@@ -571,5 +589,12 @@ impl MixerCraft {
                 .small()
                 .weak(),
         );
+        if self.plugins[i].settings_changed
+            && self.plugins[i].is_running()
+            && ui.button("Restart plugin now").clicked()
+        {
+            self.plugins[i].stop();
+            self.start_plugin(i);
+        }
     }
 }

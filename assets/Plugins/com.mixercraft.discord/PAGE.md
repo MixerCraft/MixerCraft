@@ -50,7 +50,7 @@ list only while you are in a call. Up to 15 people are listed.
 - Toggle QoS high packet priority
 - Toggle silence warning
 
-A button lights while its setting is on. Choose them on the **Buttons** page like any other action; a single
+A button lights while its setting is on. Choose them on the **Buttons** page, under **Discord**, like any other action; a single
 button can do several things at once.
 
 **Push-to-talk:** choose your push-to-talk key once in Discord (Settings, Voice & Video). The button switches

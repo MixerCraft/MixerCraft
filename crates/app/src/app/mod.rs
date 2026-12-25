@@ -347,7 +347,11 @@ fn encode(t: &Target) -> String {
         Target::Plugin {
             plugin_id,
             assignment_id,
-        } => format!("plugin:{plugin_id}/{assignment_id}"),
+        } => format!(
+            "plugin:{plugin_id}/{}",
+            // A plugin names its channels as it likes; "|" would read as a list.
+            assignment_id.replace('%', "%25").replace('|', "%7C")
+        ),
     }
 }
 
@@ -372,10 +376,32 @@ fn decode_one(s: &str) -> Target {
     } else if let Some((p, a)) = s.strip_prefix("plugin:").and_then(|x| x.split_once('/')) {
         Target::Plugin {
             plugin_id: p.into(),
-            assignment_id: a.into(),
+            assignment_id: a.replace("%7C", "|").replace("%25", "%"),
         }
     } else {
         Target::Unassigned
+    }
+}
+
+#[cfg(test)]
+mod target_text_tests {
+    use super::{Target, decode, encode};
+
+    #[test]
+    fn a_plugin_channel_keeps_any_name() {
+        let odd = |a: &str| Target::Plugin {
+            plugin_id: "p".into(),
+            assignment_id: a.into(),
+        };
+        for t in [
+            odd("in:Cam | Main"),
+            odd("100%7C/x"),
+            Target::from_list(vec![odd("a|b"), Target::Master]),
+        ] {
+            assert_eq!(decode(&encode(&t)), t);
+        }
+        // Settings saved before read as they did.
+        assert_eq!(decode("plugin:p/desk:bri"), odd("desk:bri"));
     }
 }
 

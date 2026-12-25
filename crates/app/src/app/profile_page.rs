@@ -942,7 +942,7 @@ impl MixerCraft {
                         for (i, c) in profile.controls.iter().enumerate() {
                             ui.horizontal(|ui| {
                                 let (tag, color) = kind_tag(&c.kind);
-                                ui.label(RichText::new("●").color(color).small())
+                                ui.label(RichText::new("•").color(color).size(22.0))
                                     .on_hover_text(tag);
                                 if ui
                                     .selectable_label(self.sel_control == i, &c.name)

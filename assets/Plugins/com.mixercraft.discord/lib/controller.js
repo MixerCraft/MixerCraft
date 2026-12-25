@@ -298,6 +298,10 @@ class Controller {
         .on("mutePressed", () => void this.togglePersonMute(id).catch(console.error));
       p = { assignment, name, volume, mute };
       this.people.set(id, p);
+      // Older versions of MixerCraft, and MIDI Mixer, list everything together.
+      if (typeof this.mixercraft?.group === "function") {
+        this.mixercraft.group("user:" + id, ["People in voice"], name);
+      }
     }
     Object.assign(p, { name, volume, mute });
     p.assignment.volume = clamp01(volume / 200);
@@ -330,13 +334,22 @@ class Controller {
       ui.text(this.status, { style: connected ? "good" : "muted" }),
       ui.button("reconnect", connected ? "Reconnect" : "Connect"),
     ];
+    // Newer versions of MixerCraft draw channels as mixer strips; older ones get sliders.
+    const strips = typeof ui.strip === "function";
     if (connected) {
       children.push(
         ui.section("Voice", [
           ui.toggle("mute", "Mute microphone", Boolean(s.mute || s.deaf)),
           ui.toggle("deaf", "Deafen (mute incoming audio)", Boolean(s.deaf)),
-          ui.slider("input", "Microphone level", clamp01((s.input?.volume ?? 100) / 100), { percent: true }),
-          ui.slider("output", "Incoming volume", clamp01((s.output?.volume ?? 100) / 200), { percent: true }),
+          ...(strips
+            ? [ui.row([
+                ui.strip("inputVolume", "Microphone"),
+                ui.strip("outputVolume", "Incoming", { max: 200 }),
+              ], { wrap: true })]
+            : [
+                ui.slider("input", "Microphone level", clamp01((s.input?.volume ?? 100) / 100), { percent: true }),
+                ui.slider("output", "Incoming volume", clamp01((s.output?.volume ?? 100) / 200), { percent: true }),
+              ]),
         ]),
         ui.section("Input mode", [
           ui.toggle("ptt", "Push-to-talk (off is voice activity)", s.mode?.type === "PUSH_TO_TALK"),
@@ -349,7 +362,9 @@ class Controller {
       children.push(ui.section(this.channel ? `In ${this.channel.name}` : "Voice channel",
         this.channel
           ? (people.length
-              ? people.map(([id, p]) => ui.row([
+              ? strips
+                ? [ui.row(people.map(([id, p]) => ui.strip("user:" + id, p.name, { max: 200 })), { wrap: true })]
+                : people.map(([id, p]) => ui.row([
                   ui.toggle("pm:" + id, "Mute " + p.name, p.mute),
                   ui.slider("pv:" + id, "", clamp01(p.volume / 200), { percent: true }),
                 ]))

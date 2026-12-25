@@ -546,7 +546,7 @@ impl Engine {
             .iter()
             .map(|b| match *b {
                 InBind::Fader { group, control } => format!(
-                    "{} → {} volume",
+                    "{} › {} volume",
                     self.profile.controls[control].name, self.profile.groups[group].name
                 ),
                 InBind::Knob {
@@ -554,7 +554,7 @@ impl Engine {
                     role,
                     control,
                 } => format!(
-                    "{} → {} {}",
+                    "{} › {} {}",
                     self.profile.controls[control].name,
                     self.profile.groups[group].name,
                     role.label().to_lowercase()
@@ -1311,7 +1311,7 @@ mod tests {
     #[test]
     fn describe_names_what_a_message_is_bound_to() {
         let e = engine();
-        assert_eq!(e.describe(cc(0, 16, 1)), ["Knob 1 → Knob 1 volume"]);
+        assert_eq!(e.describe(cc(0, 16, 1)), ["Knob 1 › Knob 1 volume"]);
         assert_eq!(e.describe(note_on(89)), ["Knob 1 mute"]);
         assert_eq!(e.describe(note_on(94)), ["Media Play"]);
         assert!(e.describe(cc(0, 99, 1)).is_empty(), "unmapped");
