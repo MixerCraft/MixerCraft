@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.5.4
+
+* **Start minimised** now works: the window stays in the tray, or on the taskbar, when MixerCraft starts.
+* Updating no longer brings back preset profiles or plugins you have deleted, and never replaces a newer plugin
+  with an older one.
+
 ## 0.5.3
 
 * The profile **Lights** tab sets what "Profile default" does: what rings and meters show, and when button lights are on.
