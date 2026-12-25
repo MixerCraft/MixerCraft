@@ -57,6 +57,8 @@ pub(super) struct PluginStoreUi {
     pub tag: String,
     /// Plugin ids being downloaded right now.
     pub busy: std::collections::HashSet<String>,
+    /// Store icons turned into textures, by plugin id, with the data each was made from.
+    pub icons: std::collections::HashMap<String, (String, Option<egui::TextureHandle>)>,
 }
 
 /// The last profile catalogue downloaded, shown while offline.
