@@ -2,6 +2,7 @@
 
 ## 0.6.1
 
+* The list of channel targets and button actions returns to its full height after going back from a short sub-menu.
 * A plugin's **Settings** tab lists its settings in the plugin's own order, not alphabetically.
 
 ## 0.6.0

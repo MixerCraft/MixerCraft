@@ -87,6 +87,20 @@ pub fn places(items: &[(&str, Option<&Given>)]) -> Vec<Place> {
         .collect()
 }
 
+/// The tallest the scrolling part of a list gets.
+const LIST_HEIGHT: f32 = 380.0;
+
+/// The scrolling part of a list: as tall as what is on the page, up to [`LIST_HEIGHT`].
+///
+/// A popup remembers its last size and offers only that much room to the next page, so without a
+/// minimum a list that has shown a short sub-menu would stay that short.
+fn list_area() -> egui::ScrollArea {
+    egui::ScrollArea::vertical()
+        .max_height(LIST_HEIGHT)
+        .min_scrolled_height(LIST_HEIGHT)
+        .auto_shrink([false, true])
+}
+
 /// What one page of a sub-menu shows: the menus inside it, each with the entries it leads to, then
 /// the entries that are on the page itself.
 fn page(places: &[Place], at: &[String]) -> (Vec<(String, Vec<usize>)>, Vec<usize>) {
@@ -547,180 +561,177 @@ fn picker_impl<K: Clone + PartialEq>(
             }
             let q = query.to_lowercase();
             let mut go: Option<Vec<String>> = None;
-            egui::ScrollArea::vertical()
-                .id_salt(("picker_scroll", &at))
-                .max_height(380.0)
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    // One entry of the list, ticked or chosen when clicked.
-                    let mut entry_row = |ui: &mut egui::Ui, e: &Entry<K>| {
-                        let is_on = if multi.is_some() {
-                            ticked.contains(&e.key)
-                        } else {
-                            e.key == current.key
-                        };
-                        if row(ui, e, is_on, multi.map(|_| is_on), pal, icons) {
-                            if multi.is_some() {
-                                if is_on {
-                                    ticked.retain(|k| *k != e.key);
-                                } else {
-                                    ticked.push(e.key.clone());
-                                }
-                                chosen = Some(ticked.clone());
+            list_area().id_salt(("picker_scroll", &at)).show(ui, |ui| {
+                // One entry of the list, ticked or chosen when clicked.
+                let mut entry_row = |ui: &mut egui::Ui, e: &Entry<K>| {
+                    let is_on = if multi.is_some() {
+                        ticked.contains(&e.key)
+                    } else {
+                        e.key == current.key
+                    };
+                    if row(ui, e, is_on, multi.map(|_| is_on), pal, icons) {
+                        if multi.is_some() {
+                            if is_on {
+                                ticked.retain(|k| *k != e.key);
                             } else {
-                                chosen = Some(vec![e.key.clone()]);
-                                ui.data_mut(|d| d.insert_temp(search_id, String::new()));
-                                ui.close();
+                                ticked.push(e.key.clone());
                             }
-                        }
-                    };
-                    let matches = |e: &Entry<K>| {
-                        q.is_empty()
-                            || e.label.to_lowercase().contains(&q)
-                            || e.sub.to_lowercase().contains(&q)
-                    };
-
-                    // Inside a sub-menu.
-                    if let Some((section, places)) = sections
-                        .iter()
-                        .find(|s| at.first() == Some(&s.title))
-                        .and_then(|s| Some((s, s.places.as_ref()?)))
-                    {
-                        let inner = &at[1..];
-                        if !q.is_empty() {
-                            // Searching looks through everything from here down, by full name.
-                            let mut any = false;
-                            for (e, p) in section.entries.iter().zip(places) {
-                                if p.path.starts_with(inner) && matches(e) {
-                                    any = true;
-                                    entry_row(ui, e);
-                                }
-                            }
-                            if !any {
-                                ui.label(egui::RichText::new("Nothing matches").color(pal.muted));
-                            }
-                            return;
-                        }
-                        let (menus, here) = page(places, inner);
-                        for (name, inside) in menus {
-                            let count = inside
-                                .iter()
-                                .filter(|i| {
-                                    section.entries.get(**i).is_some_and(|e| {
-                                        chosen_keys(multi, current).contains(&e.key)
-                                    })
-                                })
-                                .count();
-                            if menu_row(ui, &name, None, inside.len(), count, pal) {
-                                let mut next = at.clone();
-                                next.push(name);
-                                go = Some(next);
-                            }
-                        }
-                        for i in here {
-                            if let (Some(e), Some(p)) = (section.entries.get(i), places.get(i)) {
-                                // The heading already names the plugin, so only the short name.
-                                let short = Entry {
-                                    label: p.label.clone(),
-                                    sub: String::new(),
-                                    ..e.clone()
-                                };
-                                entry_row(ui, &short);
-                            }
-                        }
-                        return;
-                    }
-
-                    // The first page. Always possible to clear, even from a tile or a narrow field
-                    // with no (x).
-                    let mut clear = false;
-                    if q.is_empty() && !unassigned {
-                        let e = none;
-                        clear = row(ui, e, false, None, pal, icons);
-                    }
-                    let mut any = false;
-                    // Sub-menus come first, so they are in view without scrolling.
-                    if q.is_empty() && sections.iter().any(|s| s.places.is_some()) {
-                        ui.add_space(6.0);
-                        ui.label(
-                            egui::RichText::new("Plugins")
-                                .small()
-                                .strong()
-                                .color(pal.muted),
-                        );
-                        for s in sections.iter().filter(|s| s.places.is_some()) {
-                            let count = s
-                                .entries
-                                .iter()
-                                .filter(|e| chosen_keys(multi, current).contains(&e.key))
-                                .count();
-                            any = true;
-                            // The plugin's initial, not that of whatever happens to be first in it.
-                            let icon = s.entries.first().map(|e| IconSpec {
-                                label: &s.title,
-                                ..spec(e)
-                            });
-                            let icon = icon.map(|i| (i, &mut *icons));
-                            if menu_row(ui, &s.title, icon, s.entries.len(), count, pal) {
-                                go = Some(vec![s.title.clone()]);
-                            }
-                        }
-                    }
-                    if clear {
-                        chosen = Some(Vec::new());
-                        ticked.clear();
-                        if multi.is_none() {
+                            chosen = Some(ticked.clone());
+                        } else {
+                            chosen = Some(vec![e.key.clone()]);
+                            ui.data_mut(|d| d.insert_temp(search_id, String::new()));
                             ui.close();
                         }
-                        return;
                     }
-                    let mut entry_row = |ui: &mut egui::Ui, e: &Entry<K>| {
-                        let is_on = if multi.is_some() {
-                            ticked.contains(&e.key)
-                        } else {
-                            e.key == current.key
-                        };
-                        if row(ui, e, is_on, multi.map(|_| is_on), pal, icons) {
-                            if multi.is_some() {
-                                if is_on {
-                                    ticked.retain(|k| *k != e.key);
-                                } else {
-                                    ticked.push(e.key.clone());
-                                }
-                                chosen = Some(ticked.clone());
-                            } else {
-                                chosen = Some(vec![e.key.clone()]);
-                                ui.data_mut(|d| d.insert_temp(search_id, String::new()));
-                                ui.close();
+                };
+                let matches = |e: &Entry<K>| {
+                    q.is_empty()
+                        || e.label.to_lowercase().contains(&q)
+                        || e.sub.to_lowercase().contains(&q)
+                };
+
+                // Inside a sub-menu.
+                if let Some((section, places)) = sections
+                    .iter()
+                    .find(|s| at.first() == Some(&s.title))
+                    .and_then(|s| Some((s, s.places.as_ref()?)))
+                {
+                    let inner = &at[1..];
+                    if !q.is_empty() {
+                        // Searching looks through everything from here down, by full name.
+                        let mut any = false;
+                        for (e, p) in section.entries.iter().zip(places) {
+                            if p.path.starts_with(inner) && matches(e) {
+                                any = true;
+                                entry_row(ui, e);
                             }
                         }
-                    };
-                    for section in sections {
-                        // A sub-menu's entries are only listed here when searching.
-                        if q.is_empty() && section.places.is_some() {
-                            continue;
+                        if !any {
+                            ui.label(egui::RichText::new("Nothing matches").color(pal.muted));
                         }
-                        let rows: Vec<&Entry<K>> =
-                            section.entries.iter().filter(|e| matches(e)).collect();
-                        if rows.is_empty() {
-                            continue;
+                        return;
+                    }
+                    let (menus, here) = page(places, inner);
+                    for (name, inside) in menus {
+                        let count = inside
+                            .iter()
+                            .filter(|i| {
+                                section
+                                    .entries
+                                    .get(**i)
+                                    .is_some_and(|e| chosen_keys(multi, current).contains(&e.key))
+                            })
+                            .count();
+                        if menu_row(ui, &name, None, inside.len(), count, pal) {
+                            let mut next = at.clone();
+                            next.push(name);
+                            go = Some(next);
                         }
+                    }
+                    for i in here {
+                        if let (Some(e), Some(p)) = (section.entries.get(i), places.get(i)) {
+                            // The heading already names the plugin, so only the short name.
+                            let short = Entry {
+                                label: p.label.clone(),
+                                sub: String::new(),
+                                ..e.clone()
+                            };
+                            entry_row(ui, &short);
+                        }
+                    }
+                    return;
+                }
+
+                // The first page. Always possible to clear, even from a tile or a narrow field
+                // with no (x).
+                let mut clear = false;
+                if q.is_empty() && !unassigned {
+                    let e = none;
+                    clear = row(ui, e, false, None, pal, icons);
+                }
+                let mut any = false;
+                // Sub-menus come first, so they are in view without scrolling.
+                if q.is_empty() && sections.iter().any(|s| s.places.is_some()) {
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new("Plugins")
+                            .small()
+                            .strong()
+                            .color(pal.muted),
+                    );
+                    for s in sections.iter().filter(|s| s.places.is_some()) {
+                        let count = s
+                            .entries
+                            .iter()
+                            .filter(|e| chosen_keys(multi, current).contains(&e.key))
+                            .count();
                         any = true;
-                        ui.add_space(6.0);
-                        ui.label(
-                            egui::RichText::new(section.title.as_str())
-                                .small()
-                                .strong()
-                                .color(pal.muted),
-                        );
-                        for e in rows {
-                            entry_row(ui, e);
+                        // The plugin's initial, not that of whatever happens to be first in it.
+                        let icon = s.entries.first().map(|e| IconSpec {
+                            label: &s.title,
+                            ..spec(e)
+                        });
+                        let icon = icon.map(|i| (i, &mut *icons));
+                        if menu_row(ui, &s.title, icon, s.entries.len(), count, pal) {
+                            go = Some(vec![s.title.clone()]);
                         }
                     }
-                    if !any {
-                        ui.label(egui::RichText::new("Nothing matches").color(pal.muted));
+                }
+                if clear {
+                    chosen = Some(Vec::new());
+                    ticked.clear();
+                    if multi.is_none() {
+                        ui.close();
                     }
-                });
+                    return;
+                }
+                let mut entry_row = |ui: &mut egui::Ui, e: &Entry<K>| {
+                    let is_on = if multi.is_some() {
+                        ticked.contains(&e.key)
+                    } else {
+                        e.key == current.key
+                    };
+                    if row(ui, e, is_on, multi.map(|_| is_on), pal, icons) {
+                        if multi.is_some() {
+                            if is_on {
+                                ticked.retain(|k| *k != e.key);
+                            } else {
+                                ticked.push(e.key.clone());
+                            }
+                            chosen = Some(ticked.clone());
+                        } else {
+                            chosen = Some(vec![e.key.clone()]);
+                            ui.data_mut(|d| d.insert_temp(search_id, String::new()));
+                            ui.close();
+                        }
+                    }
+                };
+                for section in sections {
+                    // A sub-menu's entries are only listed here when searching.
+                    if q.is_empty() && section.places.is_some() {
+                        continue;
+                    }
+                    let rows: Vec<&Entry<K>> =
+                        section.entries.iter().filter(|e| matches(e)).collect();
+                    if rows.is_empty() {
+                        continue;
+                    }
+                    any = true;
+                    ui.add_space(6.0);
+                    ui.label(
+                        egui::RichText::new(section.title.as_str())
+                            .small()
+                            .strong()
+                            .color(pal.muted),
+                    );
+                    for e in rows {
+                        entry_row(ui, e);
+                    }
+                }
+                if !any {
+                    ui.label(egui::RichText::new("Nothing matches").color(pal.muted));
+                }
+            });
             if let Some(next) = go {
                 at = next;
                 ui.data_mut(|d| d.insert_temp(search_id, String::new()));
@@ -998,6 +1009,43 @@ mod tests {
         assert_eq!(got[5], at(&[], "All on"));
         // A short list is left alone.
         assert_eq!(places(&items[..4])[0], at(&[], "Desk: On"));
+    }
+
+    #[test]
+    fn a_list_grows_again_after_a_short_page() {
+        let ctx = egui::Context::default();
+        let height = |rows: usize| {
+            let mut tall = 0.0;
+            // A few frames, for the popup to settle at its new size.
+            for _ in 0..4 {
+                let input = egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(800.0, 800.0),
+                    )),
+                    ..Default::default()
+                };
+                let mut output = ctx.run_ui(input, |ui| {
+                    egui::Area::new(egui::Id::unique("list")).show(ui.ctx(), |ui| {
+                        // The list keeps a scroll position for each page, so each has its own id.
+                        list_area().id_salt(rows).show(ui, |ui| {
+                            for _ in 0..rows {
+                                ui.allocate_space(egui::vec2(200.0, 30.0));
+                            }
+                        });
+                        // What the list takes up in the popup.
+                        tall = ui.min_rect().height();
+                    });
+                });
+                // Nothing is painted, so the textures it asked for are not wanted.
+                output.textures_delta.clear();
+            }
+            tall
+        };
+        let long = height(40);
+        assert!(height(2) < 100.0);
+        assert_eq!(height(40), long);
+        assert_eq!(long, LIST_HEIGHT);
     }
 
     #[test]
