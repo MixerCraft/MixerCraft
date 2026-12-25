@@ -185,6 +185,68 @@ pub enum IndicatorRole {
     Run,
 }
 
+/// What a channel's extra knobs set. A fader or knob can be listed for several: only the ones that
+/// suit what the channel controls do anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KnobRole {
+    /// How much of the fader's range an audio channel uses.
+    Gain,
+    /// A light's warmth.
+    Temperature,
+    /// A light's colour.
+    Hue,
+    /// How strong a light's colour is.
+    Saturation,
+}
+
+impl KnobRole {
+    /// Every role, in the order they are shown.
+    pub const ALL: [KnobRole; 4] = [Self::Gain, Self::Temperature, Self::Hue, Self::Saturation];
+
+    /// The role's name on screen.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Gain => "Gain",
+            Self::Temperature => "Temperature",
+            Self::Hue => "Hue",
+            Self::Saturation => "Saturation",
+        }
+    }
+}
+
+/// The controls (by id) that turn a channel's extra knobs.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Knobs {
+    pub gain: Vec<String>,
+    pub temperature: Vec<String>,
+    pub hue: Vec<String>,
+    pub saturation: Vec<String>,
+}
+
+impl Knobs {
+    /// The controls with a role.
+    pub fn get(&self, role: KnobRole) -> &Vec<String> {
+        match role {
+            KnobRole::Gain => &self.gain,
+            KnobRole::Temperature => &self.temperature,
+            KnobRole::Hue => &self.hue,
+            KnobRole::Saturation => &self.saturation,
+        }
+    }
+
+    /// The controls with a role, for editing.
+    pub fn get_mut(&mut self, role: KnobRole) -> &mut Vec<String> {
+        match role {
+            KnobRole::Gain => &mut self.gain,
+            KnobRole::Temperature => &mut self.temperature,
+            KnobRole::Hue => &mut self.hue,
+            KnobRole::Saturation => &mut self.saturation,
+        }
+    }
+}
+
 /// A mixer channel. Every list holds control ids.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -200,6 +262,8 @@ pub struct Group {
     pub assign_indicators: Vec<String>,
     pub run: Vec<String>,
     pub run_indicators: Vec<String>,
+    /// Extra knobs: gain, and a light's temperature, hue and saturation.
+    pub knobs: Knobs,
 }
 
 impl Default for Group {
@@ -216,6 +280,7 @@ impl Default for Group {
             assign_indicators: Vec::new(),
             run: Vec::new(),
             run_indicators: Vec::new(),
+            knobs: Knobs::default(),
         }
     }
 }

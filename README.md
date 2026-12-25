@@ -34,6 +34,8 @@ the first run (**More info › Run anyway**).
 
 ### Mixer
 * One strip per channel with a fader, stereo level meter with peak hold, gain, mute, assign and lock.
+* Light channels show brightness on the slider, **Temp**, **Hue** and **Sat** knobs, and an on/off bulb.
+* Give gain, temperature, hue or saturation a fader or knob of their own on a profile's **Groups** tab.
 * A channel can control the master volume, the focused app, any app, an input or output device, or a plugin.
 * Tick several targets to drive them all from one fader.
 * Name channels, with suggestions you accept with Tab.
@@ -80,6 +82,7 @@ Recording other people may need their consent where you live.
 * Import, export, copy and delete profiles, and edit them with MIDI learn.
 * Built-in store for profiles and plugins, with verified downloads.
 * Automatic update check with **Download and install** or **Skip update** (can be turned off).
+* Delete a deactivated plugin from the Plugins page. Its settings are kept.
 * Newer versions of your plugins are offered at start-up, or with **Check for updates** on the Plugins page.
 * Diagnostics tab with a live MIDI monitor, and optional activity and MIDI logs.
 * Mouse back and forward buttons move between pages.

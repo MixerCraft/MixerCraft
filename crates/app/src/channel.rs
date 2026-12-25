@@ -265,16 +265,34 @@ fn draw_bar(ui: &egui::Ui, rect: Rect, level: f32, hold: f32, active: bool, pal:
     }
 }
 
-/// A small rotary knob (drag up/down, double-click to reset). Returns the new value 0..=1.
+/// How a knob looks and behaves.
+pub struct Knob<'a> {
+    /// Diameter.
+    pub size: f32,
+    /// Lowest value.
+    pub min: f32,
+    /// Where double-clicking puts it, if it has a resting place.
+    pub default: Option<f32>,
+    /// Colour of the arc.
+    pub tint: Color32,
+    pub hover: &'a str,
+}
+
+/// A small rotary knob (drag up/down, scroll). Returns the new value 0..=1.
 pub fn knob(
     ui: &mut egui::Ui,
     id: egui::Id,
     value: f32,
-    min: f32,
-    default: f32,
+    look: Knob<'_>,
     pal: &Palette,
 ) -> Option<f32> {
-    let size = 34.0;
+    let Knob {
+        size,
+        min,
+        default,
+        tint,
+        hover,
+    } = look;
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     let resp = ui.interact(rect, id, Sense::click_and_drag());
     let mut out = None;
@@ -283,7 +301,7 @@ pub fn knob(
         out = Some((value + dy / 120.0).clamp(min, 1.0));
     }
     if resp.double_clicked() {
-        out = Some(default);
+        out = default;
     }
     // Scroll wheel while hovering.
     if resp.hovered() {
@@ -314,14 +332,11 @@ pub fn knob(
     let frac = ((shown - min) / (1.0 - min)).clamp(0.0, 1.0);
     let end = -135.0 + 270.0 * frac;
     if frac > 0.0 {
-        p.add(egui::Shape::line(
-            arc(-135.0, end),
-            Stroke::new(3.0, pal.accent),
-        ));
+        p.add(egui::Shape::line(arc(-135.0, end), Stroke::new(3.0, tint)));
     }
     p.circle(
         c,
-        r - 5.0,
+        r - size * 0.15,
         if resp.hovered() {
             pal.hover
         } else {
@@ -332,10 +347,10 @@ pub fn knob(
     let a = end.to_radians() - std::f32::consts::FRAC_PI_2;
     let dir = Vec2::new(a.cos(), a.sin());
     p.line_segment(
-        [c + dir * (r - 12.0), c + dir * (r - 5.0)],
+        [c + dir * (r * 0.14), c + dir * (r - size * 0.15)],
         Stroke::new(2.0, pal.text),
     );
-    resp.on_hover_text("Gain: drag, scroll, or double-click to reset");
+    resp.on_hover_text(hover);
     out
 }
 
@@ -522,11 +537,21 @@ pub fn glyph(p: &egui::Painter, g: Glyph, c: Pos2, colour: Color32) {
     }
 }
 
-/// The mute button. Muted, it is inverted and lit red like a backlit key; otherwise a quiet key.
+/// What a mute button switches.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum MuteKind {
+    /// Sound: a speaker, struck through and lit red while muted.
+    Sound,
+    /// A light: a bulb, lit in the given colour while the light is on.
+    Light(Color32),
+}
+
+/// The mute button (for a light, its on/off switch), lit like a backlit key.
 pub fn mute_button(
     ui: &mut egui::Ui,
     muted: bool,
     enabled: bool,
+    kind: MuteKind,
     size: Vec2,
     pal: &Palette,
 ) -> bool {
@@ -534,15 +559,20 @@ pub fn mute_button(
     let hot = enabled && resp.hovered();
     let p = ui.painter();
     let radius = f32::from(pal.radius).max(6.0);
-    if muted && enabled {
+    // Red while sound is muted; the light's colour while a light is on.
+    let lit = match kind {
+        MuteKind::Sound => muted.then_some(pal.bad),
+        MuteKind::Light(colour) => (!muted).then_some(colour),
+    }
+    .filter(|_| enabled);
+    if let Some(colour) = lit {
         // Glow, then the lit key with a bright top edge.
-        p.rect_filled(rect.expand(4.0), radius + 4.0, pal.bad.gamma_multiply(0.18));
-        p.rect_filled(rect.expand(2.0), radius + 2.0, pal.bad.gamma_multiply(0.22));
+        p.rect_filled(rect.expand(4.0), radius + 4.0, colour.gamma_multiply(0.18));
+        p.rect_filled(rect.expand(2.0), radius + 2.0, colour.gamma_multiply(0.22));
         p.rect_filled(
             rect,
             radius,
-            pal.bad
-                .lerp_to_gamma(Color32::WHITE, if hot { 0.12 } else { 0.0 }),
+            colour.lerp_to_gamma(Color32::WHITE, if hot { 0.12 } else { 0.0 }),
         );
         let top = Rect::from_min_max(
             rect.min + Vec2::new(radius * 0.6, 1.5),
@@ -558,30 +588,93 @@ pub fn mute_button(
             egui::StrokeKind::Inside,
         );
     }
-    let ink = if !enabled {
-        pal.disabled
-    } else if muted {
-        Color32::WHITE
-    } else {
-        pal.muted
+    let ink = match lit {
+        _ if !enabled => pal.disabled,
+        // Dark ink on a light colour, light ink on a dark one.
+        Some(c) if luminance(c) > 150.0 => Color32::from_gray(30),
+        Some(_) => Color32::WHITE,
+        None => pal.muted,
     };
-    p.text(
-        rect.center(),
-        egui::Align2::CENTER_CENTER,
-        "M",
-        egui::FontId::proportional(14.0),
-        ink,
-    );
+    match kind {
+        MuteKind::Sound => {
+            // The key's own colour, which parts the line from the speaker.
+            let back = lit.unwrap_or(pal.control);
+            speaker(p, rect.center(), muted && enabled, ink, back);
+        }
+        MuteKind::Light(_) => bulb(p, rect.center(), !muted && enabled, ink),
+    }
     let resp = if enabled {
         resp
     } else {
         resp.on_hover_cursor(egui::CursorIcon::NotAllowed)
     };
-    resp.on_hover_text(if muted {
-        "Muted: click to unmute"
-    } else {
-        "Mute"
+    resp.on_hover_text(match (kind, muted) {
+        (MuteKind::Sound, true) => "Muted: click to unmute",
+        (MuteKind::Sound, false) => "Mute",
+        (MuteKind::Light(_), true) => "Off: click to turn on",
+        (MuteKind::Light(_), false) => "On: click to turn off",
     })
     .clicked()
         && enabled
+}
+
+/// How light a colour looks, 0..255.
+fn luminance(c: Color32) -> f32 {
+    0.299 * f32::from(c.r()) + 0.587 * f32::from(c.g()) + 0.114 * f32::from(c.b())
+}
+
+/// A speaker with sound waves, or centred with a short line through it.
+fn speaker(p: &egui::Painter, c: Pos2, muted: bool, ink: Color32, back: Color32) {
+    // Without the waves the speaker is narrower, so it moves across to stay central.
+    let c = if muted { c + Vec2::new(4.0, 0.0) } else { c };
+    let pt = |x: f32, y: f32| c + Vec2::new(x, y);
+    p.rect_filled(Rect::from_min_max(pt(-8.0, -3.0), pt(-4.0, 3.0)), 0.5, ink);
+    p.add(egui::Shape::convex_polygon(
+        vec![pt(-5.0, -3.0), pt(0.0, -7.0), pt(0.0, 7.0), pt(-5.0, 3.0)],
+        ink,
+        Stroke::NONE,
+    ));
+    if muted {
+        let ends = [pt(-8.5, -4.5), pt(0.5, 4.5)];
+        p.line_segment(ends, Stroke::new(3.6, back));
+        p.line_segment(ends, Stroke::new(1.4, ink));
+        for end in ends {
+            p.circle_filled(end, 0.7, ink);
+        }
+    } else {
+        let line = Stroke::new(1.5, ink);
+        for r in [4.0, 7.5] {
+            let arc: Vec<Pos2> = (-4..=4)
+                .map(|i| {
+                    let a = i as f32 * 0.22;
+                    pt(0.5 + r * a.cos(), r * a.sin())
+                })
+                .collect();
+            p.add(egui::Shape::line(arc, line));
+        }
+    }
+}
+
+/// A light bulb: filled with rays while on, an outline while off.
+fn bulb(p: &egui::Painter, c: Pos2, on: bool, ink: Color32) {
+    let pt = |x: f32, y: f32| c + Vec2::new(x, y);
+    let glass = pt(0.0, -2.0);
+    let line = Stroke::new(1.6, ink);
+    if on {
+        p.circle_filled(glass, 5.0, ink);
+        for (x, y) in [
+            (-1.0, 0.0),
+            (-0.7, -0.7),
+            (0.0, -1.0),
+            (0.7, -0.7),
+            (1.0, 0.0),
+        ] {
+            let d = Vec2::new(x, y);
+            p.line_segment([glass + d * 6.8, glass + d * 9.2], Stroke::new(1.3, ink));
+        }
+    } else {
+        p.circle_stroke(glass, 5.0, line);
+    }
+    p.line_segment([pt(-2.5, 5.0), pt(2.5, 5.0)], line);
+    p.line_segment([pt(-1.8, 7.8), pt(1.8, 7.8)], line);
 }

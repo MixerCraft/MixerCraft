@@ -213,10 +213,11 @@ impl MixerCraft {
             _ => self.engine.view(self.osd_group).1,
         };
         let name = self.label_of(self.osd_group);
+        let light = self.is_light(self.osd_group);
         let fade = (until - now).as_secs_f32() / OSD_FADE.as_secs_f32();
         let opacity = o.opacity.clamp(0.2, 1.0) * fade.min(1.0);
         let key = format!(
-            "{name}|{:.0}|{muted}|{}|{}|{}|{}|{}|{}|{:.2}",
+            "{name}|{:.0}|{muted}|{light}|{}|{}|{}|{}|{}|{}|{:.2}",
             volume * 1000.0,
             o.position,
             o.margin,
@@ -236,6 +237,7 @@ impl MixerCraft {
                 name: &name,
                 volume,
                 muted,
+                light,
             },
             &look,
             mon.scale,

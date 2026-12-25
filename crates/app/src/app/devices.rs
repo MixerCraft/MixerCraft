@@ -236,7 +236,11 @@ impl MixerCraft {
         let groups = self.engine.profile().groups.len().min(8);
         let strips: Vec<StripView> = (0..groups)
             .map(|g| {
-                let (volume, muted, _, _) = self.engine.view(g);
+                let (mut volume, mut muted, _, _) = self.engine.view(g);
+                // A light that is off is not "muted": show it at nothing instead.
+                if muted && self.is_light(g) {
+                    (volume, muted) = (0.0, false);
+                }
                 StripView {
                     name: self.label_of(g),
                     assigned: *self.engine.target(g) != Target::Unassigned,

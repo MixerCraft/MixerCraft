@@ -1625,3 +1625,63 @@ fn plugin_updates_are_offered_skipped_and_installed() {
     draw(&mut app);
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn a_stopped_plugin_can_be_deleted() {
+    let (mut app, root) = app("delete-plugin");
+    let id = "com.mixercraft.discord";
+    let dir = app.plugin_mut(id).expect("shipped").installed.dir.clone();
+    app.set_plugin_enabled(id, true);
+    app.confirm_plugin_delete = Some(id.into());
+    frames(&mut app, &egui::Context::default(), 2);
+    app.delete_plugin(id);
+    assert!(!dir.exists());
+    assert!(app.plugins.iter().all(|p| p.id() != id));
+    assert!(app.store.get().plugins.enabled.iter().all(|x| x != id));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_light_channel_has_knobs_in_place_of_gain() {
+    let (mut app, root) = app("light-strip");
+    // A stand-in light plugin: tagged "light", with the usual channel endings.
+    let dir = app.paths.plugins.join("com.example.lamp");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("plugin.json"),
+        r#"{"id":"com.example.lamp","name":"Lamp","version":"1.0.0","author":"me","main":"index.js",
+            "mixercraft":{"tags":["Light"]}}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.join("index.js"), "").unwrap();
+    app.reload_plugins();
+    let lamp = app.plugin_mut("com.example.lamp").unwrap();
+    for part in ["bri", "tmp", "hue"] {
+        let a = lamp.assignments.entry(format!("desk:{part}")).or_default();
+        a.name = format!("Lamp: {part}");
+        a.volume = 0.4;
+        a.throttle_ms = 50;
+    }
+    let target = |id: &str| Target::Plugin {
+        plugin_id: "com.example.lamp".into(),
+        assignment_id: id.into(),
+    };
+    app.set_gain(0, 0.5);
+    app.engine.set_target(0, target("desk:bri"));
+    assert!(app.is_light(0));
+    assert_eq!(app.gain_of(0), 1.0, "a light's brightness is not scaled");
+    assert_eq!(app.knob_value(0, KnobRole::Gain), None);
+    assert_eq!(app.knob_value(0, KnobRole::Temperature), Some(0.4));
+    assert_eq!(app.knob_value(0, KnobRole::Saturation), None);
+    app.set_knob(0, KnobRole::Hue, 0.75);
+    assert_eq!(app.knob_value(0, KnobRole::Hue), Some(0.75));
+    frames(&mut app, &egui::Context::default(), 3);
+    // Mixed with a sound source it is an ordinary channel again.
+    app.engine.set_target(
+        0,
+        Target::from_list(vec![target("desk:bri"), Target::Session("a.exe".into())]),
+    );
+    assert!(!app.is_light(0));
+    assert_eq!(app.gain_of(0), 0.5);
+    let _ = std::fs::remove_dir_all(root);
+}

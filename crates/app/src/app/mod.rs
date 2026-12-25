@@ -17,6 +17,7 @@ use mixercraft_core::action::{RecordFrom, RecordSettings, SoundSettings};
 use mixercraft_core::gesture::{Gesture, GestureEvent, Gestures};
 use mixercraft_core::midi::MidiKind;
 use mixercraft_core::paths::Paths;
+use mixercraft_core::profile::KnobRole;
 use mixercraft_core::{
     Action, Command, Control, ControlKind, Engine, FeedbackSync, Group, KeyCombo, MediaKey,
     MidiMessage, Profile, ProfileStore, Relative, Target, next_in_cycle,
@@ -171,6 +172,8 @@ pub struct MixerCraft {
     dialog: Option<Pending>,
     /// Profile id awaiting the "are you sure?" answer for deletion.
     confirm_delete: Option<String>,
+    /// A plugin (by id) waiting for the user to confirm it should be deleted.
+    confirm_plugin_delete: Option<String>,
     /// The button whose key combination is being recorded from the keyboard.
     recording_keys: Option<String>,
     /// State of the Store page.
@@ -456,6 +459,7 @@ impl MixerCraft {
             profiles,
             dialog: None,
             confirm_delete: None,
+            confirm_plugin_delete: None,
             recording_keys: None,
             store_ui: store_page::StoreUi::default(),
             page_cache: std::collections::HashMap::new(),
@@ -787,6 +791,7 @@ impl MixerCraft {
             Page::Settings => self.settings_page(ui),
         });
         self.confirm_delete_modal(ui);
+        self.confirm_plugin_delete_modal(ui);
         self.control_config_window(ui);
         self.sound_editor_window(ui);
         self.midi_mixer_import_window(ui);

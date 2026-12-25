@@ -51,6 +51,12 @@ pub struct Stats {
     pub cpu_percent: f64,
 }
 
+/// The endings of a light plugin's channel ids: brightness, temperature, hue, saturation.
+const LIGHT_PARTS: [&str; 4] = [":bri", ":tmp", ":hue", ":sat"];
+
+/// The store tag that marks a plugin as controlling lights.
+const LIGHT_TAG: &str = "light";
+
 /// An installed plugin and everything it has told us.
 pub struct PluginEntry {
     pub installed: InstalledPlugin,
@@ -94,6 +100,27 @@ impl PluginEntry {
     /// The plugin's unique id.
     pub fn id(&self) -> &str {
         &self.installed.manifest.id
+    }
+
+    /// Whether this channel is part of a light: the plugin is tagged `light` and the channel's id
+    /// ends in `:bri`, `:tmp`, `:hue` or `:sat`.
+    pub fn is_light_channel(&self, assignment_id: &str) -> bool {
+        self.installed
+            .manifest
+            .mixercraft
+            .as_ref()
+            .is_some_and(|m| m.tags.iter().any(|t| t.eq_ignore_ascii_case(LIGHT_TAG)))
+            && LIGHT_PARTS.iter().any(|part| assignment_id.ends_with(part))
+    }
+
+    /// For a light's brightness channel: the id of the same light's channel with `part`
+    /// (`:tmp`, `:hue` or `:sat`), if the plugin offers one.
+    pub fn light_companion(&self, assignment_id: &str, part: &str) -> Option<String> {
+        if !self.is_light_channel(assignment_id) {
+            return None;
+        }
+        let id = format!("{}{part}", assignment_id.strip_suffix(":bri")?);
+        self.assignments.contains_key(&id).then_some(id)
     }
 
     /// Whether its process is alive.
