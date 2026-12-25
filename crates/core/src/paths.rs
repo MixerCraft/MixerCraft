@@ -6,6 +6,7 @@
 //! Settings\            config.toml, backups, PluginData\<plugin id>\
 //! Profiles\            device profiles (.json, MIDI Mixer format; shipped presets live here too)
 //! Plugins\             plugins (plugin.json + Node)
+//! Defaults\            the presets and plugins a release brings (see [`crate::defaults`])
 //! Themes\              custom theme files
 //! Sounds\              soundboard files and Recordings\ made by record buttons
 //! Logs\                MixerCraft.log, MixerCraft-MIDI.log (each only if switched on), crash reports
@@ -60,16 +61,9 @@ impl Paths {
         };
         let p = Self::under(root);
         p.ensure();
-        // Ship-with-the-exe content (profiles, plugins, node) lives beside the exe; if we fell back to
-        // another root, bring it along once so the app is still usable.
+        // Node lives beside the exe; if we fell back to another root, bring it along.
         if p.root != exe_dir {
-            for (name, dst) in [
-                ("Profiles", &p.profiles),
-                ("Plugins", &p.plugins),
-                ("Node", &p.node_dir),
-            ] {
-                copy_missing(&exe_dir.join(name), dst);
-            }
+            copy_missing(&exe_dir.join("Node"), &p.node_dir);
         }
         p
     }
