@@ -84,9 +84,30 @@ const ui = {
   meter: (value, o = {}) => ({ type: 'meter', value, ...o }),
 };
 
+const amountHandlers = new Map();
+process.on('message', (m) => {
+  if (!Array.isArray(m) || typeof m[0] !== 'string') return;
+  const prefix = 'plugin-onButtonAmount-';
+  if (!m[0].startsWith(prefix)) return;
+  const handler = amountHandlers.get(m[0].slice(prefix.length));
+  if (handler) {
+    try { handler((m[1] || [])[0]); }
+    catch (err) { send(['plugin-log', null, ['error', 'Button handler failed: ' + String((err && err.stack) || err)]]); }
+  }
+});
+
 const MixerCraft = {
-  version: 1,
+  version: 2,
   ui,
+  /**
+   * Give a button type a number the user types where the button is set up. `handler(number)` runs on a
+   * press, in place of the button's `pressed` event. Options: label, suffix, min, max, default.
+   */
+  buttonAmount(id, options, handler) {
+    id = String(id);
+    amountHandlers.set(id, handler);
+    send(['plugin-setButtonAmount', null, [id, options || {}]]);
+  },
   /**
    * A screen of this plugin. `screen.show(tree)` draws it (call again to update it);
    * `screen.onEvent((elementId, value) => ...)` hears the user; `screen.remove()` takes it away.
