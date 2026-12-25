@@ -44,6 +44,7 @@ the first run (**More info › Run anyway**).
 ### Controller settings (the cog on each channel and button)
 * Buttons act on press, release or every change.
 * Lights: profile default, off, on, when assigned, when on or off, toggle, inverted, or while pressed.
+* What **Profile default** does is chosen once for each profile, on its **Lights** tab.
 * Fader curves (linear, exponential, logarithmic, S-curve or your own), invert, range limits and pickup.
 * Rings, meters and extra lights can follow the value or react to audio.
 * Lights and motor faders stay in step with what happens on screen.
