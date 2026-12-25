@@ -244,9 +244,9 @@ fn fetch(asset: &Asset, mut progress: impl FnMut(u64, u64)) -> Result<PathBuf, S
 
 /// Unpack `zip` over the folder this program runs from and return the new program's path.
 ///
-/// Plugins must be stopped first, because a running `node.exe` cannot be replaced. The user's
-/// own changes are kept: existing profiles are not overwritten, and a bundled plugin that was
-/// removed is not put back.
+/// Plugins must be stopped first, because a running `node.exe` cannot be replaced. A release
+/// holds nothing for the user's `Profiles` or `Plugins` folders (its own are in `Defaults`, see
+/// [`mixercraft_core::defaults`]), so those are left exactly as they are.
 #[cfg(windows)]
 pub fn install(zip: &Path) -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -260,10 +260,6 @@ pub fn install(zip: &Path) -> Result<PathBuf, String> {
 /// Replace the program in `folder` with the contents of `zip`.
 #[cfg(windows)]
 fn install_into(zip: &Path, folder: &Path, exe: &Path) -> Result<(), String> {
-    let kept = read_files(&folder.join("Profiles"));
-    let bundled_plugin = folder.join("Plugins").join("com.mixercraft.discord");
-    let plugin_removed = folder.join("Plugins").is_dir() && !bundled_plugin.exists();
-
     let old = exe.with_extension(OLD_SUFFIX);
     let _ = std::fs::remove_file(&old);
     std::fs::rename(exe, &old).map_err(|e| {
@@ -283,14 +279,6 @@ fn install_into(zip: &Path, folder: &Path, exe: &Path) -> Result<(), String> {
         return Err(why);
     }
 
-    for (path, bytes) in kept {
-        if let Err(e) = std::fs::write(&path, bytes) {
-            crate::log_warn!("Could not restore {}: {e}", path.display());
-        }
-    }
-    if plugin_removed {
-        let _ = std::fs::remove_dir_all(&bundled_plugin);
-    }
     let _ = std::fs::remove_file(zip);
     Ok(())
 }
@@ -299,17 +287,6 @@ fn install_into(zip: &Path, folder: &Path, exe: &Path) -> Result<(), String> {
 #[cfg(not(windows))]
 pub fn install(_zip: &Path) -> Result<PathBuf, String> {
     Err("Installing updates is only supported on Windows.".into())
-}
-
-/// The contents of every file directly inside `dir`.
-#[cfg(windows)]
-fn read_files(dir: &Path) -> Vec<(PathBuf, Vec<u8>)> {
-    std::fs::read_dir(dir)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .filter_map(|e| std::fs::read(e.path()).ok().map(|b| (e.path(), b)))
-        .collect()
 }
 
 /// Delete the previous program file left behind by an update. Called at start.
@@ -367,7 +344,7 @@ mod tests {
 
     #[cfg(windows)]
     #[test]
-    fn installing_replaces_the_program_and_keeps_edited_profiles() {
+    fn installing_replaces_the_program_and_leaves_the_users_files() {
         let root = std::env::temp_dir().join(format!("mc-update-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let folder = root.join("MixerCraft");
@@ -381,10 +358,9 @@ mod tests {
         let mut zip = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
         for (name, text) in [
             ("MixerCraft/MixerCraft.exe", "new"),
-            ("MixerCraft/Profiles/a.json", "shipped"),
-            ("MixerCraft/Profiles/b.json", "added"),
+            ("MixerCraft/Defaults/Profiles/a.json", "shipped"),
             (
-                "MixerCraft/Plugins/com.mixercraft.discord/plugin.json",
+                "MixerCraft/Defaults/Plugins/com.mixercraft.discord/plugin.json",
                 "{}",
             ),
         ] {
@@ -398,7 +374,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&exe).unwrap(), "new");
         let read = |p: &str| std::fs::read_to_string(folder.join(p)).unwrap();
         assert_eq!(read("Profiles/a.json"), "mine");
-        assert_eq!(read("Profiles/b.json"), "added");
+        assert_eq!(read("Defaults/Profiles/a.json"), "shipped");
         assert!(!folder.join("Plugins/com.mixercraft.discord").exists());
         let _ = std::fs::remove_dir_all(&root);
     }
