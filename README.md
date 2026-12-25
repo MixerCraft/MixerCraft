@@ -79,6 +79,7 @@ Recording other people may need their consent where you live.
 * Import, export, copy and delete profiles, and edit them with MIDI learn.
 * Built-in store for profiles and plugins, with verified downloads.
 * Automatic update check with **Download and install** or **Skip update** (can be turned off).
+* Newer versions of your plugins are offered at start-up, or with **Check for updates** on the Plugins page.
 * Diagnostics tab with a live MIDI monitor, and optional activity and MIDI logs.
 * Mouse back and forward buttons move between pages.
 
@@ -111,6 +112,8 @@ Plugins add faders, buttons and pages of their own. MixerCraft runs MIDI Mixer p
 included), and its own plugins can also add screens inside the app. Install them from the **Store** page or from a
 `.mc` or `.midiMixerPlugin` file. The plugin collection lives at
 **[MixerCraft-Plugins](https://github.com/MixerCraft/MixerCraft-Plugins)**.
+When a newer version of an installed plugin appears there, MixerCraft offers to **Update** it, or to **Skip** that
+version.
 
 ### Key Lights plugin
 
