@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.8.2
+
+* The Behringer X-TOUCH MINI profile lists its spare buttons as MC, Blank, Rewind, Fast-forward, Loop, Stop, Play,
+  Record.
+
 ## 0.8.1
 
 * **Edit order** on the **Buttons** page: drag your buttons into the order you want, or move them with the arrows.
