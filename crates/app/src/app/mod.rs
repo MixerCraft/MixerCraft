@@ -24,6 +24,7 @@ use mixercraft_core::{
 };
 use mixercraft_midi::{MidiInputStream, MidiOutputPort};
 use mixercraft_plugin_host::manifest::SettingKind;
+use mixercraft_plugin_host::protocol::{StripButton, StripStyle};
 use mixercraft_plugin_host::{ButtonKind, discover, legacy_plugin_dir};
 use mixercraft_sound::Source;
 use std::collections::{BTreeMap, HashSet, VecDeque};
@@ -208,6 +209,11 @@ pub struct MixerCraft {
     button_editor: button_editor::ButtonEditor,
     /// Buttons whose later steps are waiting for a "wait" step to finish.
     sequences: Vec<actions::Sequence>,
+    /// Whether the list of apps has been read at least once.
+    apps_read: bool,
+    /// "<profile id>|<group index>" -> what the channel controlled, and which of those apps were
+    /// running, at the last look.
+    present: BTreeMap<String, (String, Vec<String>)>,
     /// The solo that is on, if any.
     solo: Option<solo::Solo>,
     /// Monitors whose brightness can be set.
@@ -429,6 +435,7 @@ mod buttons_page;
 mod channels;
 mod control_config;
 mod devices;
+mod held;
 mod mixer_page;
 mod plugin_page;
 mod plugin_store;
@@ -527,6 +534,8 @@ impl MixerCraft {
             button_editor: Default::default(),
             sequences: Vec::new(),
             next_profile: None,
+            apps_read: false,
+            present: BTreeMap::new(),
             solo: None,
             monitors: crate::monitors::Monitors::start(),
             about_open: false,
@@ -1187,7 +1196,7 @@ fn record_help(gesture: Option<Gesture>, has_gestures: bool) -> String {
         None => {
             let press = if has_gestures { "Press once" } else { "Press" };
             format!(
-                "{press} to start recording. {press} again to stop. To record only while held, use a Hold gesture."
+                "{press} to start recording. {press} again to stop. To record only while held, add a Hold press."
             )
         }
     }

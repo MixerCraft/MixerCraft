@@ -153,20 +153,39 @@ pub struct MixerPrefs {
     pub gain: BTreeMap<String, f32>,
     /// The colours of the strip lights and outlines on the mixer (and on scribble strips).
     pub colours: StripColours,
+    /// "<profile id>|<group index>" -> the last volume and mute of a channel's apps, so they can be
+    /// changed while an app is closed and are put back when it starts.
+    pub held: BTreeMap<String, Held>,
+    /// "<profile id>|<group index>" -> the colour of that channel's scribble strip, as a Mackie colour
+    /// number (1 to 7). None stored = follow the Active Channel colour.
+    pub strip_colours: BTreeMap<String, u8>,
     /// Profile id -> how to drive the controller's scribble strips (none stored = guess from the name).
     pub scribble: BTreeMap<String, mixercraft_core::scribble::ScribbleConfig>,
+}
+
+/// What a channel with apps on it was last set to.
+#[derive(Serialize, Deserialize, Clone, PartialEq, Default)]
+#[serde(default)]
+pub struct Held {
+    /// What the channel controlled at the time; settings are dropped if that changes.
+    pub target: String,
+    /// Where the fader was, 0..1 (before gain).
+    pub position: f32,
+    pub muted: bool,
 }
 
 /// Colours for the mixer's channel strips, as red, green, blue.
 #[derive(Serialize, Deserialize, Clone, PartialEq)]
 #[serde(default)]
 pub struct StripColours {
-    /// The light on a strip that has something assigned.
+    /// The light on a strip whose app or device is available and can be heard.
     pub assigned: [u8; 3],
     /// The light and outline of a muted strip.
     pub muted: [u8; 3],
     /// The outline and button of a locked channel.
     pub locked: [u8; 3],
+    /// The light and Solo button of the channel that is soloed.
+    pub solo: [u8; 3],
 }
 
 impl Default for StripColours {
@@ -175,6 +194,7 @@ impl Default for StripColours {
             assigned: [255, 193, 77],
             muted: [255, 98, 89],
             locked: [255, 193, 77],
+            solo: [0, 200, 255],
         }
     }
 }

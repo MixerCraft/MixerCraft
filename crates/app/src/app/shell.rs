@@ -266,7 +266,8 @@ impl MixerCraft {
             _ => self.engine.view(self.osd_group).1,
         };
         let name = self.label_of(self.osd_group);
-        let light = self.is_light(self.osd_group);
+        // A monitor reads like a light here: "Off" while dimmed, rather than "muted".
+        let light = self.is_light(self.osd_group) || self.is_monitor(self.osd_group);
         let fade = (until - now).as_secs_f32() / OSD_FADE.as_secs_f32();
         let opacity = o.opacity.clamp(0.2, 1.0) * fade.min(1.0);
         let key = format!(

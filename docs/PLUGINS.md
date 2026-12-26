@@ -53,6 +53,12 @@ else, and works the same in MIDI Mixer as before.
 A plugin's own pages can show these channels as strips with `ui.strip`; a light's gets the same knobs and bulb (see
 [Channel strips](PLUGIN_SCREENS.md#channel-strips)). None of this depends on which plugin it is.
 
+## Mixer strips
+
+A plugin's channel gets the same strip as an app: fader, level meter, mute and Solo. Where a part makes no sense for
+a channel, leave it out with `stripStyle(channelId, { meter, solo, button })`, for example `{ solo: false }` or
+`{ button: 'power' }`. See [Choosing what a strip has](PLUGIN_SCREENS.md#choosing-what-a-strip-has).
+
 ## Sub-menus
 
 In the channel and button lists, each plugin is one row with a menu of its own. Use `group()` to sort channels and

@@ -99,7 +99,7 @@ process.on('message', (m) => {
 });
 
 const MixerCraft = {
-  version: 3,
+  version: 4,
   ui,
   /**
    * List an assignment or button type under a sub-menu where the user chooses it. `path` is a name, or a
@@ -108,6 +108,15 @@ const MixerCraft = {
    */
   group(id, path, label) {
     send(['plugin-setGroup', null, [String(id), { path: path || [], label }]]);
+  },
+  /**
+   * Choose what the mixer strip of an assignment has, on the Mixer page and on your own pages.
+   * Options: `meter` (false for no level meter), `solo` (false for no Solo button) and `button`:
+   * 'mute' (a speaker, the default), 'power' (a bulb, lit while not muted) or 'screen' (a dim
+   * button). 'power' and 'screen' also drop the meter and Solo unless you ask for them.
+   */
+  stripStyle(id, options) {
+    send(['plugin-setStripStyle', null, [String(id), options || {}]]);
   },
   /**
    * Give a button type a number the user types where the button is set up. `handler(number)` runs on a

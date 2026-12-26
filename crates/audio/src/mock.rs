@@ -45,6 +45,15 @@ impl Default for MockBackend {
     }
 }
 
+impl MockBackend {
+    /// The usual pretend system with one app not running.
+    pub fn without(app: &str) -> Self {
+        let mut mock = Self::default();
+        mock.sessions.retain(|s| s.id != app);
+        mock
+    }
+}
+
 impl AudioBackend for MockBackend {
     fn sessions(&mut self) -> Result<Vec<SessionInfo>> {
         self.tick = self.tick.wrapping_add(1);

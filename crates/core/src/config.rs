@@ -180,11 +180,11 @@ impl Curve {
     /// The name shown to the user.
     pub fn label(&self) -> &'static str {
         match self {
-            Self::Linear => "Linear",
-            Self::Exponential => "Exponential",
-            Self::Logarithmic => "Logarithmic",
-            Self::SCurve => "S-curve",
-            Self::Custom(_) => "Custom",
+            Self::Linear => "Even",
+            Self::Exponential => "Fine when quiet",
+            Self::Logarithmic => "Fine when loud",
+            Self::SCurve => "Gentle ends",
+            Self::Custom(_) => "Your own",
         }
     }
 
@@ -304,8 +304,8 @@ impl OutputMode {
     /// The name shown to the user.
     pub fn label(self) -> &'static str {
         match self {
-            Self::Value => "Follow value",
-            Self::Audio => "Audio reactive",
+            Self::Value => "Shows the volume",
+            Self::Audio => "Moves with the sound",
             Self::AlwaysOn => "Always on",
         }
     }

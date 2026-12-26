@@ -45,24 +45,56 @@ Every element is `{ type, ... }`. The builders in `ui` make them; plain objects 
 | `ui.select(id, label, value, options)` | a drop-down; each option is text or `{ value, label }` | the chosen value |
 | `ui.input(id, label, value, { password, placeholder, width })` | a text box | the text, when edited |
 | `ui.meter(value, { label })` | a level bar, 0 to 1 | |
-| `ui.strip(channelId, label, { max, suffix })` | one of your channels as a mixer strip (see below) | |
+| `ui.strip(channelId, label, { max, suffix, meter, solo, button })` | one of your channels as a mixer strip (see below) | |
 
 Common options on any element: `id`, `label`, `labelWidth`, `enabled` (false greys it out), `tooltip`.
 
 ## Channel strips
 
-`ui.strip` draws one of your plugin's channels (an `Assignment`) the way the mixer does: name, fader, level meter and
-mute button. MixerCraft reads the level, meter and mute state from the channel itself, so the strip moves without the
-page being sent again, and the fader and button raise the channel's usual `volumeChanged` and `mutePressed` events.
-`max` is the number shown at the top of the fader (100 by default) and `suffix` what follows it (`%`).
-
-A [light's](PLUGINS.md#lights) `:bri` channel is drawn as a light: no meter, a knob for each of its `:tmp`, `:hue` and
-`:sat` channels, and a bulb in place of mute. Nothing else is needed.
+`ui.strip` draws one of your plugin's channels (an `Assignment`) the way the Mixer page does: name, fader, level
+meter, mute button and Solo button. MixerCraft reads the level, meter and mute state from the channel itself, so the
+strip moves without the page being sent again, and the fader and button raise the channel's usual `volumeChanged` and
+`mutePressed` events. `max` is the number shown at the top of the fader (100 by default) and `suffix` what follows it
+(`%`).
 
 ```js
-const strips = ['desk:bri', 'shelf:bri'].map((id) => ui.strip(id, names[id]));
+const strips = ['mic', 'music'].map((id) => ui.strip(id, names[id]));
 screen.show(ui.column([ui.row(strips, { wrap: true })]));
 ```
+
+The light along the top of a strip and the Solo button work as on the Mixer page, in the colours the user chose under
+**Settings**. MixerCraft does the soloing itself: it mutes the other channels in the same
+[sub-menu](#sub-menus) group through their usual `mutePressed` event, and unmutes them afterwards. Your plugin needs
+no code for it beyond reporting `muted` correctly.
+
+A [light's](PLUGINS.md#lights) `:bri` channel is drawn as a light: no meter or Solo, a knob for each of its `:tmp`,
+`:hue` and `:sat` channels, and a bulb in place of mute. Nothing else is needed.
+
+### Choosing what a strip has
+
+Not every channel is a sound level. `stripStyle(channelId, options)` says what a channel's strip has, both on the
+Mixer page and on your own pages:
+
+| Option | Default | Effect |
+| --- | --- | --- |
+| `meter` | `true` | `false` removes the level meter |
+| `solo` | `true` | `false` removes the Solo button |
+| `button` | `'mute'` | `'mute'`: a speaker, lit red while muted. `'power'`: a bulb, lit while not muted. `'screen'`: a flat dim button, lit while not muted |
+
+`'power'` and `'screen'` also remove the meter and Solo unless you ask for them, and show **Off** while the channel is
+muted.
+
+```js
+const { stripStyle } = require('mixercraft-plugin');
+if (typeof stripStyle === 'function') {      // older versions, and MIDI Mixer, don't have it
+  stripStyle('mic', { solo: false });        // hearing only the microphone makes no sense
+  stripStyle('fan', { button: 'power' });    // a speed, switched on and off
+  stripStyle('speed', { meter: false });     // nothing to measure
+}
+```
+
+Call it when you create the channel. To change one strip on one of your pages only, pass the same options to
+`ui.strip`: `ui.strip('mic', 'Microphone', { solo: false })`.
 
 `ui.strip` is missing from older versions of MixerCraft; check `typeof ui.strip === 'function'` and use a slider there.
 

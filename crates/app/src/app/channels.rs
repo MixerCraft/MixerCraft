@@ -73,6 +73,70 @@ impl MixerCraft {
         });
     }
 
+    /// Whether this is an app, device or plugin channel that isn't there at the moment.
+    pub(super) fn is_missing(&self, leaf: &Target) -> bool {
+        match leaf {
+            Target::Session(id) => !self.sessions.iter().any(|s| s.id == *id),
+            Target::Device(id) => !self.devices.iter().any(|d| d.id == *id),
+            Target::Plugin {
+                plugin_id,
+                assignment_id,
+            } => !self
+                .plugins
+                .iter()
+                .any(|p| p.id() == plugin_id && p.assignments.contains_key(assignment_id)),
+            _ => false,
+        }
+    }
+
+    /// The things a channel controls that are there now.
+    pub(super) fn present_leaves(&self, group: usize) -> Vec<Target> {
+        let mut leaves = self.leaves(self.engine.target(group));
+        leaves.retain(|l| !self.is_missing(l));
+        leaves
+    }
+
+    /// Whether everything the channel controls is a monitor.
+    pub(super) fn is_monitor(&self, group: usize) -> bool {
+        let leaves = self.leaves(self.engine.target(group));
+        !leaves.is_empty() && leaves.iter().all(|l| matches!(l, Target::Monitor(_)))
+    }
+
+    /// What the channel's strip has. Monitors are dimmed; a plugin says what its channels have;
+    /// with several things on one channel, a meter or Solo is shown if any of them has it.
+    pub(super) fn strip_style(&self, group: usize) -> StripStyle {
+        if self.is_monitor(group) {
+            return StripStyle::default().with(&serde_json::json!({ "button": "screen" }));
+        }
+        let styles: Vec<StripStyle> = self
+            .leaves(self.engine.target(group))
+            .iter()
+            .map(|leaf| match leaf {
+                Target::Plugin {
+                    plugin_id,
+                    assignment_id,
+                } => self
+                    .plugins
+                    .iter()
+                    .find(|p| p.id() == plugin_id)
+                    .map_or_else(StripStyle::default, |p| p.strip_style(assignment_id)),
+                _ => StripStyle::default(),
+            })
+            .collect();
+        let Some(first) = styles.first() else {
+            return StripStyle::default();
+        };
+        StripStyle {
+            meter: styles.iter().any(|s| s.meter),
+            solo: styles.iter().any(|s| s.solo),
+            button: if styles.iter().all(|s| s.button == first.button) {
+                first.button
+            } else {
+                StripButton::Mute
+            },
+        }
+    }
+
     /// Whether everything the channel controls is a light.
     pub(super) fn is_light(&self, group: usize) -> bool {
         let leaves = self.leaves(self.engine.target(group));
@@ -124,7 +188,8 @@ impl MixerCraft {
     /// Where one of a channel's knobs stands (0..1), or `None` if the channel does not have it.
     pub(super) fn knob_value(&self, group: usize, role: KnobRole) -> Option<f32> {
         if role == KnobRole::Gain {
-            return (!self.is_light(group)).then(|| self.gain_of(group));
+            let has_gain = !self.is_light(group) && !self.is_monitor(group);
+            return has_gain.then(|| self.gain_of(group));
         }
         match self.knob_targets(group, role).first()? {
             Target::Plugin {
@@ -143,7 +208,7 @@ impl MixerCraft {
     /// Turn one of a channel's knobs. A knob the channel does not have does nothing.
     pub(super) fn set_knob(&mut self, group: usize, role: KnobRole, value: f32) {
         if role == KnobRole::Gain {
-            if !self.is_light(group) {
+            if !self.is_light(group) && !self.is_monitor(group) {
                 self.set_gain(group, value.max(0.05));
             }
             return;
@@ -153,9 +218,10 @@ impl MixerCraft {
         }
     }
 
-    /// The channel's gain, 0.05..=1 (1 = the fader covers the full range). Lights have none.
+    /// The channel's gain, 0.05..=1 (1 = the fader covers the full range). Lights and monitors have
+    /// none.
     pub(super) fn gain_of(&self, group: usize) -> f32 {
-        if self.is_light(group) {
+        if self.is_light(group) || self.is_monitor(group) {
             return 1.0;
         }
         self.store
@@ -240,10 +306,15 @@ impl MixerCraft {
     /// Set the volume of one app, device or plugin entry.
     pub(super) fn set_leaf_volume(&mut self, t: &Target, volume: f32) -> Result<(), String> {
         match t {
-            Target::Session(id) => self
-                .audio
-                .set_session_volume(id, volume)
-                .map_err(|e| e.to_string()),
+            Target::Session(id) => {
+                self.audio
+                    .set_session_volume(id, volume)
+                    .map_err(|e| e.to_string())?;
+                for s in self.sessions.iter_mut().filter(|s| s.id == *id) {
+                    s.volume = volume;
+                }
+                Ok(())
+            }
             Target::Device(id) => self
                 .audio
                 .set_device_volume(id, volume)
@@ -322,15 +393,28 @@ impl MixerCraft {
                 // The fader and the gain are separate: the fader keeps its own position, and the
                 // volume that is sent is the fader's position times the gain.
                 self.remember_fader(group, volume);
+                self.hold(group, |h| h.position = volume);
                 let volume = (volume * self.gain_of(group)).clamp(0.0, 1.0);
                 for leaf in self.leaves(&target) {
+                    // A closed app gets the new volume when it starts again.
+                    if matches!(leaf, Target::Session(_)) && self.is_missing(&leaf) {
+                        continue;
+                    }
                     errors.extend(self.set_leaf_volume(&leaf, volume).err());
                 }
             }
-            Command::ToggleMute { target, .. } => {
-                // One press mutes everything, or unmutes everything if it was all muted.
-                let muted = !self.muted_of(&target);
-                for leaf in self.leaves(&target) {
+            Command::ToggleMute { group, target } => {
+                let mut leaves = self.leaves(&target);
+                leaves.retain(|l| !(matches!(l, Target::Session(_)) && self.is_missing(l)));
+                // One press mutes everything, or unmutes everything if it was all muted. With the
+                // apps closed it changes what they will start with.
+                let muted = if leaves.is_empty() {
+                    !self.held(group).is_some_and(|h| h.muted)
+                } else {
+                    !self.muted_of(&target)
+                };
+                self.hold(group, |h| h.muted = muted);
+                for leaf in leaves {
                     errors.extend(self.set_leaf_mute(&leaf, muted).err());
                 }
             }
@@ -411,7 +495,9 @@ impl MixerCraft {
 
     /// Push the real state of every group's target into the engine, then send changed LED/motor feedback.
     pub(super) fn sync_engine(&mut self) {
+        self.mute_new_apps_during_solo();
         for g in 0..self.engine.profile().groups.len() {
+            self.restore_returned_apps(g);
             let target = self.engine.target(g).clone();
             let gain = self.gain_of(g);
             // (volume, muted, running, left/right level) of each member that exists right now.
@@ -458,8 +544,10 @@ impl MixerCraft {
             let settling =
                 self.fader_set_at[g].is_some_and(|t| t.elapsed() < Duration::from_millis(500));
             let actual = live.first().map(|l| l.0);
+            // With nothing there, a channel with apps shows what they will start with.
+            let held = if active { None } else { self.held(g) };
             let v = match (actual, self.fader_pos[g]) {
-                (None, _) => 0.0,
+                (None, _) => held.as_ref().map_or(0.0, |h| h.position),
                 (Some(a), Some(pos)) if settling || (a - pos * gain).abs() < 0.02 => pos,
                 (Some(a), _) => {
                     let pos = (a / gain).clamp(0.0, 1.0);
@@ -467,13 +555,22 @@ impl MixerCraft {
                     pos
                 }
             };
-            let m = active && live.iter().all(|l| l.1);
+            let m = if active {
+                live.iter().all(|l| l.1)
+            } else {
+                held.is_some_and(|h| h.muted)
+            };
+            if active && self.apps_read {
+                self.note_channel(g, v, m);
+            }
             let r = live.iter().any(|l| l.2);
             let levels = live.iter().fold([0.0_f32; 2], |acc, l| {
                 [acc[0].max(l.3[0]), acc[1].max(l.3[1])]
             });
             self.engine.set_state(g, v, m, r);
-            self.engine.set_light(g, self.is_light(g));
+            // A light or a screen has no mute: its button shows that it is on.
+            self.engine
+                .set_light(g, self.is_light(g) || self.is_monitor(g));
             for role in KnobRole::ALL {
                 if let Some(value) = self.knob_value(g, role) {
                     self.engine.set_knob(g, role, value);

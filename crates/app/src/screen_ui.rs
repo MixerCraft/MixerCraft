@@ -8,6 +8,7 @@ use crate::channel;
 use crate::style::Palette;
 use eframe::egui::{self, RichText};
 use mixercraft_core::profile::KnobRole;
+use mixercraft_plugin_host::protocol::{StripButton, StripStyle};
 use serde_json::Value;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};
@@ -29,16 +30,27 @@ pub type ScreenEvent = (String, Value);
 const STRIP_SIZE: egui::Vec2 = egui::vec2(104.0, 290.0);
 const KNOB_STRIP_SIZE: egui::Vec2 = egui::vec2(132.0, 338.0);
 
+/// The colours of a strip's light, as chosen under Settings.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct StripLights {
+    pub active: egui::Color32,
+    pub muted: egui::Color32,
+    pub soloed: egui::Color32,
+}
+
 /// One of the plugin's own channels, as a screen's `strip` shows it.
 #[derive(Clone, Debug, Default)]
 pub struct StripChannel {
     pub volume: f32,
     pub meter: f32,
     pub muted: bool,
-    /// A light has no level meter, and a bulb for its mute button.
-    pub light: bool,
-    /// The colour the mixer lights an assigned channel with, for a light's bulb.
-    pub lit: Option<egui::Color32>,
+    /// Which parts the strip has.
+    pub style: StripStyle,
+    /// The mixer's colours for the light along the top of a strip.
+    pub colours: StripLights,
+    /// Heard alone because of a solo, or quiet because of one.
+    pub soloed: bool,
+    pub silenced: bool,
     /// A light's colour controls: which, the channel behind it, and where it stands.
     pub knobs: Vec<(KnobRole, String, f32)>,
 }
@@ -48,6 +60,7 @@ pub struct StripChannel {
 pub enum ChannelEvent {
     Volume(String, f32),
     Mute(String),
+    Solo(String),
 }
 
 /// What the user did on a screen this frame.
@@ -361,6 +374,11 @@ fn strip(ui: &mut egui::Ui, v: &Value, cx: &mut Cx<'_>) {
         .chars()
         .take(8)
         .collect();
+    // The page may leave parts out of this one strip; a light keeps its own.
+    let light = !ch.knobs.is_empty();
+    let style = if light { ch.style } else { ch.style.with(v) };
+    let sound = style.button == StripButton::Mute;
+    let off = ch.muted && !sound;
     let size = if ch.knobs.is_empty() {
         STRIP_SIZE
     } else {
@@ -368,11 +386,11 @@ fn strip(ui: &mut egui::Ui, v: &Value, cx: &mut Cx<'_>) {
     };
     let layout = egui::Layout::top_down(egui::Align::Center);
     ui.allocate_ui_with_layout(size, layout, |ui| {
-        egui::Frame::new()
+        let card = egui::Frame::new()
             .fill(pal.sunken)
             .stroke(egui::Stroke::new(
                 1.0,
-                if ch.muted && !ch.light {
+                if ch.muted && sound && !ch.silenced {
                     pal.bad
                 } else {
                     pal.divider
@@ -387,7 +405,7 @@ fn strip(ui: &mut egui::Ui, v: &Value, cx: &mut Cx<'_>) {
                     ui.add(egui::Label::new(RichText::new(&name).size(13.0)).truncate())
                         .on_hover_text(&name);
                     ui.add_space(6.0);
-                    let total = if ch.light {
+                    let total = if !style.meter {
                         channel::FADER_W
                     } else {
                         channel::FADER_W + 8.0 + channel::METER_W
@@ -401,14 +419,14 @@ fn strip(ui: &mut egui::Ui, v: &Value, cx: &mut Cx<'_>) {
                                 .channels
                                 .push(ChannelEvent::Volume(id.to_string(), value));
                         }
-                        if !ch.light {
+                        if style.meter {
                             let level = if ch.muted { 0.0 } else { ch.meter };
                             let meter = ui.make_persistent_id(("screen_meter", id));
                             channel::stereo_meter(ui, meter, [level; 2], true, pal);
                         }
                     });
                     ui.add_space(2.0);
-                    let readout = if ch.light && ch.muted {
+                    let readout = if off {
                         "Off".to_string()
                     } else {
                         format!("{:.0}{suffix}", ch.volume * top)
@@ -427,16 +445,46 @@ fn strip(ui: &mut egui::Ui, v: &Value, cx: &mut Cx<'_>) {
                                 .push(ChannelEvent::Volume(knob.clone(), value));
                         }
                     }
-                    let kind = if ch.light {
-                        channel::MuteKind::Light(ch.lit.unwrap_or(pal.accent))
-                    } else {
-                        channel::MuteKind::Sound
+                    let btn = egui::vec2(if style.solo { 30.0 } else { 36.0 }, 26.0);
+                    let lit = ch.colours.active;
+                    let kind = match style.button {
+                        StripButton::Mute => channel::MuteKind::Sound,
+                        StripButton::Power => channel::MuteKind::Light(lit),
+                        StripButton::Screen => channel::MuteKind::Screen(lit),
                     };
-                    if channel::mute_button(ui, ch.muted, true, kind, egui::vec2(36.0, 26.0), pal) {
-                        cx.done.channels.push(ChannelEvent::Mute(id.to_string()));
-                    }
+                    ui.horizontal(|ui| {
+                        ui.spacing_mut().item_spacing.x = 4.0;
+                        let total = if style.solo { btn.x * 2.0 + 4.0 } else { btn.x };
+                        ui.add_space(((width - total) / 2.0).max(0.0));
+                        if channel::mute_button(ui, ch.muted, true, kind, btn, pal) {
+                            cx.done.channels.push(ChannelEvent::Mute(id.to_string()));
+                        }
+                        if style.solo
+                            && channel::solo_button(
+                                ui,
+                                ch.soloed,
+                                true,
+                                btn,
+                                ch.colours.soloed,
+                                pal,
+                            )
+                        {
+                            cx.done.channels.push(ChannelEvent::Solo(id.to_string()));
+                        }
+                    });
                 });
             });
+        // The same light as on the Mixer page.
+        let state = if ch.silenced && ch.muted {
+            None
+        } else if ch.soloed {
+            Some(ch.colours.soloed)
+        } else if ch.muted {
+            sound.then_some(ch.colours.muted)
+        } else {
+            Some(ch.colours.active)
+        };
+        channel::state_light(ui, card.response.rect, state);
     });
     // Meters keep moving while they are in view.
     ui.ctx().request_repaint_after(Duration::from_millis(33));
@@ -639,7 +687,6 @@ mod tests {
             StripChannel {
                 volume: 0.5,
                 meter: 0.3,
-                light: true,
                 knobs: vec![(KnobRole::Hue, "mic:hue".into(), 0.1)],
                 ..StripChannel::default()
             },

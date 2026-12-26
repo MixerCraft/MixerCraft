@@ -67,6 +67,23 @@ pub struct StripView {
     pub colour: [u8; 3],
 }
 
+/// The colours a strip can be lit in, by name, in the order of their Mackie colour numbers (from 1).
+pub const COLOURS: [(&str, [u8; 3]); 7] = [
+    ("Red", [255, 0, 0]),
+    ("Green", [0, 255, 0]),
+    ("Yellow", [255, 255, 0]),
+    ("Blue", [0, 0, 255]),
+    ("Magenta", [255, 0, 255]),
+    ("Cyan", [0, 255, 255]),
+    ("White", [255, 255, 255]),
+];
+
+/// The colour with a Mackie colour number, 1 to 7.
+pub fn colour(number: u8) -> Option<[u8; 3]> {
+    let index = usize::from(number).checked_sub(1)?;
+    COLOURS.get(index).map(|c| c.1)
+}
+
 /// The Mackie colour numbers: 0 off, 1 red, 2 green, 3 yellow, 4 blue, 5 magenta, 6 cyan, 7 white.
 pub fn nearest_colour(rgb: [u8; 3]) -> u8 {
     const PALETTE: [[i32; 3]; 8] = [

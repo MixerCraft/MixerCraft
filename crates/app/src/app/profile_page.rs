@@ -199,6 +199,8 @@ impl MixerCraft {
             rekey(&mut m.fader_config, &prefix, new_id);
             rekey(&mut m.labels, &prefix, new_id);
             rekey(&mut m.gain, &prefix, new_id);
+            rekey(&mut m.held, &prefix, new_id);
+            rekey(&mut m.strip_colours, &prefix, new_id);
             for key in &mut m.locked {
                 if let Some(rest) = key.strip_prefix(&prefix) {
                     *key = format!("{new_id}|{rest}");
@@ -211,6 +213,8 @@ impl MixerCraft {
     pub(super) fn switch_profile(&mut self, profile: Profile) {
         self.save_profile_if_due_now();
         self.view = None;
+        // Channels of the new profile are looked at afresh.
+        self.present.clear();
         let pickup = self.engine.pickup;
         let name = profile.name.clone();
         crate::log_info!("Loading the profile \"{name}\"");
@@ -810,7 +814,7 @@ impl MixerCraft {
                     .show(ui, |ui| {
                         ui.strong("Type");
                         ui.strong("Controls");
-                        ui.strong("Indicators");
+                        ui.strong("Lights");
                         ui.end_row();
 
                         ui.label("Volume");
@@ -948,7 +952,7 @@ impl MixerCraft {
                             for (label, key) in [
                                 ("Fader", "fader"),
                                 ("Button", "button"),
-                                ("Indicator", "indicator"),
+                                ("Light", "indicator"),
                             ] {
                                 if ui.button(label).clicked() {
                                     self.edit_shown(|p| {
@@ -997,7 +1001,7 @@ impl MixerCraft {
                         for (label, key) in [
                             ("Fader", "fader"),
                             ("Button", "button"),
-                            ("Indicator", "indicator"),
+                            ("Light", "indicator"),
                         ] {
                             let is = kind_tag(&c.kind).0 == key;
                             if ui.add(egui::Button::selectable(is, label)).clicked() && !is {
@@ -1011,7 +1015,7 @@ impl MixerCraft {
                             .button(if waiting {
                                 "Listening… (move the control)"
                             } else {
-                                "Learn entire control"
+                                "Detect the whole control"
                             })
                             .clicked()
                         {
@@ -1070,8 +1074,7 @@ impl MixerCraft {
                     match &mut c.kind {
                         ControlKind::Fader(f) => {
                             let mut rotary = f.relative.is_some();
-                            if crate::widgets::toggle(ui, &mut rotary, "Infinite rotary").changed()
-                            {
+                            if crate::widgets::toggle(ui, &mut rotary, "Endless knob").changed() {
                                 f.relative = rotary.then_some(Relative {
                                     up: 1,
                                     down: 65,
@@ -1080,15 +1083,15 @@ impl MixerCraft {
                             }
                             if let Some(r) = &mut f.relative {
                                 ui.horizontal(|ui| {
-                                    ui.label("Down value");
+                                    ui.label("Value when turned left");
                                     let mut d = i32::from(r.down);
                                     ui.add(egui::DragValue::new(&mut d).range(0..=127));
                                     r.down = d as u8;
-                                    ui.label("Up value");
+                                    ui.label("Value when turned right");
                                     let mut u = i32::from(r.up);
                                     ui.add(egui::DragValue::new(&mut u).range(0..=127));
                                     r.up = u as u8;
-                                    ui.label("Steps");
+                                    ui.label("Clicks from bottom to top");
                                     ui.add(egui::DragValue::new(&mut r.steps).range(1..=1000));
                                 });
                             } else {
@@ -1104,7 +1107,7 @@ impl MixerCraft {
                         }
                         ControlKind::Button(b) => {
                             ui.horizontal(|ui| {
-                                ui.label("Push value");
+                                ui.label("Value when pressed");
                                 let mut v = i32::from(b.push_value);
                                 ui.add(egui::DragValue::new(&mut v).range(1..=127));
                                 b.push_value = v as u8;
@@ -1112,7 +1115,7 @@ impl MixerCraft {
                             crate::widgets::toggle(
                                 ui,
                                 &mut b.auto_indicator,
-                                "Automatic indicator (the button lights its own LED)",
+                                "The button has its own light",
                             );
                         }
                         ControlKind::Indicator(i) => {

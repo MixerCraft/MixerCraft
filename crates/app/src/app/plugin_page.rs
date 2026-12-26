@@ -205,7 +205,7 @@ impl MixerCraft {
             return;
         };
         if self.plugins[i].is_running() {
-            return self.notify("Deactivate the plugin first".into());
+            return self.notify("Turn the plugin off first".into());
         }
         let name = self.plugins[i].installed.manifest.name.clone();
         let dir = self.plugins[i].installed.dir.clone();
@@ -330,25 +330,25 @@ impl MixerCraft {
         ui.horizontal(|ui| {
             ui.heading(&name);
             match &state {
-                RunState::Running => badge(ui, "LOADED", Color32::from_rgb(30, 150, 100)),
+                RunState::Running => badge(ui, "ON", Color32::from_rgb(30, 150, 100)),
                 // The reason is in the plugin's log.
-                RunState::Failed(_) => badge(ui, "FAILED", Color32::from_rgb(200, 70, 60)),
-                RunState::Stopped => badge(ui, "STOPPED", Color32::from_gray(110)),
+                RunState::Failed(_) => badge(ui, "PROBLEM", Color32::from_rgb(200, 70, 60)),
+                RunState::Stopped => badge(ui, "OFF", Color32::from_gray(110)),
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 if running {
-                    if ui.button("Deactivate").clicked() {
+                    if ui.button("Turn off").clicked() {
                         self.plugins[i].stop();
                         self.set_plugin_enabled(&id, false);
                     }
-                } else if ui.button("Activate").clicked() {
+                } else if ui.button("Turn on").clicked() {
                     self.start_plugin(i);
                     self.set_plugin_enabled(&id, true);
                 }
                 if ui
                     .add_enabled(!running, egui::Button::new("Delete…"))
                     .on_hover_text("Remove this plugin from MixerCraft")
-                    .on_disabled_hover_text("Deactivate the plugin first")
+                    .on_disabled_hover_text("Turn the plugin off first")
                     .clicked()
                 {
                     self.confirm_plugin_delete = Some(id.clone());
@@ -359,12 +359,12 @@ impl MixerCraft {
         {
             let p = &self.plugins[i];
             ui.horizontal(|ui| {
-                ui.label(format!("RAM: {:.0} MB", p.stats.ram_kb / 1024.0));
+                ui.label(format!("Memory: {:.0} MB", p.stats.ram_kb / 1024.0));
                 ui.separator();
-                ui.label(format!("CPU: {:.1}%", p.stats.cpu_percent));
+                ui.label(format!("Processor: {:.1}%", p.stats.cpu_percent));
                 ui.separator();
                 ui.label(format!(
-                    "Runtime: {}",
+                    "Running for: {}",
                     p.started.map_or("–".into(), |t| fmt_duration(t.elapsed()))
                 ));
                 ui.separator();
@@ -422,9 +422,21 @@ impl MixerCraft {
                 let sid = self.plugin_screen.clone();
                 let mut done = crate::screen_ui::Done::default();
                 let mut channels = self.plugins[i].strip_channels();
-                let [r, g, b] = self.store.get().mixer.colours.assigned;
-                for c in channels.values_mut() {
-                    c.lit = Some(Color32::from_rgb(r, g, b));
+                let chosen = self.store.get().mixer.colours.clone();
+                let rgb = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
+                let plugin = self.plugins[i].id().to_string();
+                for (id, c) in &mut channels {
+                    let leaf = Target::Plugin {
+                        plugin_id: plugin.clone(),
+                        assignment_id: id.clone(),
+                    };
+                    c.colours = crate::screen_ui::StripLights {
+                        active: rgb(chosen.assigned),
+                        muted: rgb(chosen.muted),
+                        soloed: rgb(chosen.solo),
+                    };
+                    c.soloed = self.is_heard_by_solo(&leaf);
+                    c.silenced = self.is_muted_by_solo(&leaf);
                 }
                 match self.plugins[i].screens.get_mut(&sid) {
                     Some(state) => {
@@ -453,6 +465,12 @@ impl MixerCraft {
                             self.plugins[i].send_volume(&id, volume);
                         }
                         ChannelEvent::Mute(id) => self.plugins[i].press(&id, ButtonKind::Mute),
+                        ChannelEvent::Solo(id) => {
+                            let plugin = self.plugins[i].id().to_string();
+                            if let Err(e) = self.toggle_plugin_solo(&plugin, &id) {
+                                self.notify(e);
+                            }
+                        }
                     }
                 }
             }

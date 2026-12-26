@@ -152,6 +152,9 @@ impl MixerCraft {
     fn mute_step(&mut self, target: &str, how: MuteHow) -> Result<(), String> {
         let target = decode(target);
         let leaves = self.leaves(&target);
+        if leaves.is_empty() && matches!(target, Target::Monitor(_)) {
+            return Err("There is nothing to dim: that monitor isn't available".into());
+        }
         if leaves.is_empty() {
             return Err("There is nothing to mute: that app or device isn't available".into());
         }

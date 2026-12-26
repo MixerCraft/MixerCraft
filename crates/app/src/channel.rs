@@ -598,6 +598,23 @@ pub fn glyph(p: &egui::Painter, g: Glyph, c: Pos2, colour: Color32) {
     }
 }
 
+/// The light along the top of a channel strip: the channel's state, or black when it has none.
+pub fn state_light(ui: &egui::Ui, card: Rect, state: Option<Color32>) {
+    let bar = Rect::from_min_max(
+        Pos2::new(card.left() + 18.0, card.top() + 1.0),
+        Pos2::new(card.right() - 18.0, card.top() + 4.0),
+    );
+    let colour = state.unwrap_or(Color32::BLACK);
+    ui.painter().rect_filled(bar, 2.0, colour);
+    if state.is_some() {
+        ui.painter().rect_filled(
+            bar.expand2(egui::vec2(0.0, 3.0)),
+            4.0,
+            colour.gamma_multiply(0.14),
+        );
+    }
+}
+
 /// What a mute button switches.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum MuteKind {
@@ -605,6 +622,75 @@ pub enum MuteKind {
     Sound,
     /// A light: a bulb, lit in the given colour while the light is on.
     Light(Color32),
+    /// A monitor: a screen, lit in the given colour while it is not dimmed.
+    Screen(Color32),
+}
+
+/// A monitor on its stand: the glass is filled while it is at its usual brightness.
+fn screen(p: &egui::Painter, c: Pos2, on: bool, ink: Color32) {
+    let glass = Rect::from_center_size(c + Vec2::new(0.0, -2.0), Vec2::new(14.0, 10.0));
+    p.rect_stroke(glass, 2.0, Stroke::new(1.6, ink), egui::StrokeKind::Inside);
+    if on {
+        p.rect_filled(glass.shrink(3.0), 0.5, ink);
+    }
+    let foot = glass.bottom() + 3.0;
+    p.line_segment(
+        [Pos2::new(c.x, glass.bottom()), Pos2::new(c.x, foot)],
+        Stroke::new(1.6, ink),
+    );
+    p.line_segment(
+        [Pos2::new(c.x - 4.0, foot), Pos2::new(c.x + 4.0, foot)],
+        Stroke::new(1.6, ink),
+    );
+}
+
+/// The Solo button: an S, filled with `lit` while this channel is the one being heard.
+pub fn solo_button(
+    ui: &mut egui::Ui,
+    soloed: bool,
+    enabled: bool,
+    size: Vec2,
+    lit: Color32,
+    pal: &Palette,
+) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
+    let hot = enabled && resp.hovered();
+    let fill = if soloed {
+        lit
+    } else if hot {
+        pal.hover
+    } else {
+        pal.control
+    };
+    let ink = match (soloed, enabled) {
+        // Dark ink on a light colour, light ink on a dark one.
+        (true, _) if luminance(lit) > 150.0 => Color32::from_gray(30),
+        (true, _) => Color32::WHITE,
+        (false, true) => pal.text,
+        (false, false) => pal.disabled,
+    };
+    let p = ui.painter();
+    p.rect(
+        rect,
+        f32::from(pal.radius),
+        fill,
+        Stroke::new(1.0, if soloed { lit } else { pal.edge }),
+        egui::StrokeKind::Inside,
+    );
+    p.text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        "S",
+        egui::FontId::proportional(14.0),
+        ink,
+    );
+    resp.on_hover_text(if soloed {
+        "Soloed: click to bring the others back"
+    } else {
+        "Solo: hear only this"
+    })
+    .clicked()
+        && enabled
 }
 
 /// The mute button (for a light, its on/off switch), lit like a backlit key.
@@ -619,14 +705,28 @@ pub fn mute_button(
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let hot = enabled && resp.hovered();
     let p = ui.painter();
-    let radius = f32::from(pal.radius).max(6.0);
+    // A screen's key is flat and square-cornered like the lock beside it; the others glow.
+    let flat = matches!(kind, MuteKind::Screen(_));
+    let radius = if flat {
+        f32::from(pal.radius)
+    } else {
+        f32::from(pal.radius).max(6.0)
+    };
     // Red while sound is muted; the light's colour while a light is on.
     let lit = match kind {
         MuteKind::Sound => muted.then_some(pal.bad),
-        MuteKind::Light(colour) => (!muted).then_some(colour),
+        MuteKind::Light(colour) | MuteKind::Screen(colour) => (!muted).then_some(colour),
     }
     .filter(|_| enabled);
-    if let Some(colour) = lit {
+    if let Some(colour) = lit.filter(|_| flat) {
+        p.rect(
+            rect,
+            radius,
+            colour,
+            Stroke::new(1.0, colour),
+            egui::StrokeKind::Inside,
+        );
+    } else if let Some(colour) = lit {
         // Glow, then the lit key with a bright top edge.
         p.rect_filled(rect.expand(4.0), radius + 4.0, colour.gamma_multiply(0.18));
         p.rect_filled(rect.expand(2.0), radius + 2.0, colour.gamma_multiply(0.22));
@@ -663,6 +763,7 @@ pub fn mute_button(
             speaker(p, rect.center(), muted && enabled, ink, back);
         }
         MuteKind::Light(_) => bulb(p, rect.center(), !muted && enabled, ink),
+        MuteKind::Screen(_) => screen(p, rect.center(), !muted && enabled, ink),
     }
     let resp = if enabled {
         resp
@@ -674,6 +775,8 @@ pub fn mute_button(
         (MuteKind::Sound, false) => "Mute",
         (MuteKind::Light(_), true) => "Off: click to turn on",
         (MuteKind::Light(_), false) => "On: click to turn off",
+        (MuteKind::Screen(_), true) => "Dimmed: click to restore the brightness",
+        (MuteKind::Screen(_), false) => "Click to dim this screen",
     })
     .clicked()
         && enabled
