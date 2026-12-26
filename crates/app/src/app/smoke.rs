@@ -1744,6 +1744,31 @@ fn a_button_mutes_and_sets_levels_of_anything() {
 }
 
 #[test]
+fn a_mute_button_pressed_twice_quickly_ends_up_unmuted() {
+    let (mut app, root) = app("mute-twice");
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, 2);
+    let (control, key) = spare(&app);
+    let device = app.devices.iter().find(|d| !d.muted).unwrap().id.clone();
+    for target in ["session:discord.exe".into(), format!("device:{device}")] {
+        app.set_button_actions(
+            &key,
+            &[Action::Mute {
+                target: target.clone(),
+                how: MuteHow::Toggle,
+            }],
+        );
+        let target = crate::app::decode(&target);
+        // No frames in between: nothing has been read back from the audio system yet.
+        app.apply(Command::Generic { control });
+        assert!(app.muted_of(&target));
+        app.apply(Command::Generic { control });
+        assert!(!app.muted_of(&target));
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn a_wait_holds_back_the_steps_after_it() {
     let (mut app, root) = app("wait");
     let ctx = egui::Context::default();

@@ -571,7 +571,8 @@ impl MixerCraft {
             view: None,
             profile_dirty: None,
             saved_as,
-            last_audio: Instant::now(),
+            // In the past, so the first frame reads the apps rather than waiting for the next turn.
+            last_audio: Instant::now() - Duration::from_secs(10),
             last_devices: Instant::now() - Duration::from_secs(10),
             fader_pos: Vec::new(),
             fader_set_at: Vec::new(),
