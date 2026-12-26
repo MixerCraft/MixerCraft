@@ -8,6 +8,8 @@ buttons. It is written in Rust with [egui](https://github.com/emilk/egui), style
 [craft-libs](https://github.com/storytold/craft-libs), and works with [MIDI Mixer](https://www.midi-mixer.com/)
 profiles and plugins.
 
+Questions and setups: [join our Discord](https://discord.gg/85Wh8XFH9J). Guides: [mixercraft.github.io](https://mixercraft.github.io/).
+
 ## Download
 
 1. Get `MixerCraft-<version>-windows-x64.zip` from the [releases page](https://github.com/MixerCraft/MixerCraft/releases).
@@ -42,6 +44,7 @@ the first run (**More info › Run anyway**).
 * Tick several targets to drive them all from one fader.
 * Name channels, with suggestions you accept with Tab.
 * Choosing a device also makes it the Windows default.
+* Monitor brightness on a fader, for monitors that support DDC/CI.
 * Pickup, to stop volume jumps when the fader and the volume are apart.
 * One scrolling row, or channels wrapped onto several rows.
 
@@ -54,10 +57,14 @@ the first run (**More info › Run anyway**).
 * Lights and motor faders stay in step with what happens on screen.
 
 ### Buttons
+* A screen for each button: build a list of steps, reorder them and test them.
+* Mute, unmute or set the volume of any app, device or plugin channel, with no fader needed.
+* Switch profile, and wait between steps.
+* Solo an app, device or plugin channel, and switch to a program's window.
 * Media keys: play/pause, stop, next, previous, volume and mute.
 * Set the default input or output device, or cycle through the ones you pick.
 * Run a program or file, send a key combination, or use a plugin action.
-* Several actions on one button.
+* Give buttons your own names.
 * **Gestures**: press, press twice, three or four times, hold, or presses ending in a hold, each with its own
   actions. The hold time and press window are adjustable.
 

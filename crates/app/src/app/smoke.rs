@@ -1700,3 +1700,295 @@ fn a_missing_controller_can_be_waved_away_but_a_busy_one_cannot() {
     app.midi_in_state = ConnState::Failed("X-TOUCH MINI".into(), "in use".into());
     assert!(app.midi_problem().is_some(), "still warns");
 }
+
+/// The first spare button of the loaded profile: its control index and settings key.
+fn spare(app: &MixerCraft) -> (usize, String) {
+    let control = app.engine.profile().generic_buttons()[0];
+    (control, app.button_key(control).unwrap())
+}
+
+#[test]
+fn a_button_mutes_and_sets_levels_of_anything() {
+    let (mut app, root) = app("mute-level");
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, 2);
+    let (control, key) = spare(&app);
+    app.set_button_actions(
+        &key,
+        &[
+            Action::Mute {
+                target: "session:discord.exe".into(),
+                how: MuteHow::Toggle,
+            },
+            Action::SetLevel {
+                target: "session:spotify.exe".into(),
+                percent: 30,
+            },
+        ],
+    );
+    let discord = |app: &mut MixerCraft| {
+        let s = app.audio.sessions().unwrap();
+        s.iter().find(|s| s.id == "discord.exe").unwrap().muted
+    };
+    app.apply(Command::Generic { control });
+    frames(&mut app, &ctx, 2);
+    assert!(discord(&mut app));
+    let spotify = app.audio.sessions().unwrap();
+    let spotify = spotify.iter().find(|s| s.id == "spotify.exe").unwrap();
+    assert!((spotify.volume - 0.3).abs() < 0.001, "{}", spotify.volume);
+    // Toggling again lets it be heard.
+    app.apply(Command::Generic { control });
+    frames(&mut app, &ctx, 2);
+    assert!(!discord(&mut app));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_wait_holds_back_the_steps_after_it() {
+    let (mut app, root) = app("wait");
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, 2);
+    let (control, key) = spare(&app);
+    let mute = |how| Action::Mute {
+        target: "session:discord.exe".into(),
+        how,
+    };
+    app.set_button_actions(
+        &key,
+        &[
+            mute(MuteHow::Mute),
+            Action::Wait(100),
+            mute(MuteHow::Unmute),
+        ],
+    );
+    let discord = |app: &mut MixerCraft| {
+        let s = app.audio.sessions().unwrap();
+        s.iter().find(|s| s.id == "discord.exe").unwrap().muted
+    };
+    app.apply(Command::Generic { control });
+    frames(&mut app, &ctx, 1);
+    assert!(discord(&mut app), "the second unmute must wait");
+    std::thread::sleep(Duration::from_millis(150));
+    frames(&mut app, &ctx, 2);
+    assert!(!discord(&mut app));
+    assert!(app.sequences.is_empty());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_button_can_switch_profile() {
+    let (mut app, root) = app("to-profile");
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, 2);
+    let (control, key) = spare(&app);
+    let now = app.engine.profile().name.clone();
+    let other = app
+        .profiles
+        .iter()
+        .find(|p| p.name != now)
+        .unwrap()
+        .name
+        .clone();
+    app.set_button_actions(&key, &[Action::SwitchProfile(other.clone())]);
+    app.apply(Command::Generic { control });
+    frames(&mut app, &ctx, 2);
+    assert_eq!(app.engine.profile().name, other);
+    // A profile that has gone says so, and nothing changes.
+    let (control, key) = spare(&app);
+    app.set_button_actions(&key, &[Action::SwitchProfile("No such profile".into())]);
+    app.apply(Command::Generic { control });
+    frames(&mut app, &ctx, 2);
+    assert_eq!(app.engine.profile().name, other);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn the_button_editor_draws_every_step_and_every_kind_of_choice() {
+    let (mut app, root) = app("editor");
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, 2);
+    let (_, key) = spare(&app);
+    app.set_button_actions(
+        &key,
+        &[
+            Action::Mute {
+                target: "master".into(),
+                how: MuteHow::Toggle,
+            },
+            Action::SetLevel {
+                target: String::new(),
+                percent: 50,
+            },
+            Action::Wait(1000),
+            Action::Keys("ctrl+m".into()),
+            Action::CycleOutput(Vec::new()),
+        ],
+    );
+    app.page = Page::Buttons;
+    frames(&mut app, &ctx, 3);
+    app.open_button(key.clone());
+    frames(&mut app, &ctx, 3);
+    let kinds = app.action_sections(&[]).len();
+    for category in 0..kinds {
+        app.button_editor.choosing = Some(0);
+        app.button_editor.category = category;
+        frames(&mut app, &ctx, 2);
+    }
+    // Choosing another target for a volume step keeps the level that was set.
+    app.set_button_action(
+        &format!("{key}#1"),
+        &Action::SetLevel {
+            target: "master".into(),
+            percent: 80,
+        },
+    );
+    app.choose_step(
+        &key,
+        1,
+        Action::SetLevel {
+            target: "focus".into(),
+            percent: 50,
+        },
+    );
+    assert_eq!(
+        app.button_actions(&key)[1],
+        Action::SetLevel {
+            target: "focus".into(),
+            percent: 80
+        }
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn renaming_a_profile_keeps_button_settings_and_steps_pointing_at_it() {
+    let (mut app, root) = app("rename-follow");
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, 2);
+    let (_, key) = spare(&app);
+    let old = app.engine.profile().name.clone();
+    app.set_button_actions(&key, &[Action::SwitchProfile(old.clone())]);
+    app.store
+        .update(|p| _ = p.mixer.button_names.insert(key.clone(), "Home".into()));
+    app.rename_shown("Renamed layout".into());
+    let (_, new_key) = spare(&app);
+    assert_ne!(new_key, key);
+    assert_eq!(
+        app.button_actions(&new_key),
+        [Action::SwitchProfile("Renamed layout".into())]
+    );
+    assert_eq!(app.store.get().mixer.button_names[&new_key], "Home");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// Run frames until the monitor thread has reported.
+fn wait_for_monitors(app: &mut MixerCraft, ctx: &egui::Context) {
+    for _ in 0..200 {
+        frames(app, ctx, 1);
+        if !app.monitors.all().is_empty() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("no monitor was reported");
+}
+
+#[cfg(not(windows))]
+#[test]
+fn a_monitor_is_a_fader_target_and_mute_turns_it_down_and_back() {
+    let (mut app, root) = app("monitor");
+    let ctx = egui::Context::default();
+    wait_for_monitors(&mut app, &ctx);
+    let target = Target::Monitor("display1".into());
+    assert_eq!(decode(&encode(&target)), target);
+    app.engine.set_target(0, target.clone());
+    app.apply(Command::SetVolume {
+        group: 0,
+        target: target.clone(),
+        volume: 0.4,
+    });
+    let brightness = |app: &MixerCraft| app.monitors.get("display1").unwrap().brightness;
+    assert!((brightness(&app) - 0.4).abs() < 0.001);
+    app.apply(Command::ToggleMute {
+        group: 0,
+        target: target.clone(),
+    });
+    assert!(brightness(&app) == 0.0 && app.muted_of(&target));
+    app.apply(Command::ToggleMute { group: 0, target });
+    assert!((brightness(&app) - 0.4).abs() < 0.001);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn solo_mutes_the_other_apps_and_puts_them_back_as_they_were() {
+    let (mut app, root) = app("solo");
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, 2);
+    let (control, key) = spare(&app);
+    app.audio.set_session_mute("chrome.exe", true).unwrap();
+    frames(&mut app, &ctx, 1);
+    std::thread::sleep(Duration::from_millis(120));
+    frames(&mut app, &ctx, 1);
+    app.set_button_actions(
+        &key,
+        &[Action::Solo {
+            target: "session:spotify.exe".into(),
+        }],
+    );
+    let muted = |app: &mut MixerCraft, id: &str| {
+        let s = app.audio.sessions().unwrap();
+        s.iter().find(|s| s.id == id).unwrap().muted
+    };
+    app.apply(Command::Generic { control });
+    assert!(!muted(&mut app, "spotify.exe"));
+    assert!(muted(&mut app, "discord.exe") && muted(&mut app, "chrome.exe"));
+    std::thread::sleep(Duration::from_millis(120));
+    frames(&mut app, &ctx, 1);
+    app.apply(Command::Generic { control });
+    assert!(!muted(&mut app, "discord.exe"));
+    // It was muted before the solo, so it stays muted.
+    assert!(muted(&mut app, "chrome.exe"));
+    assert!(app.solo.is_none());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn every_new_step_and_the_about_panel_draw() {
+    let (mut app, root) = app("about");
+    let ctx = egui::Context::default();
+    wait_for_monitors(&mut app, &ctx);
+    let (_, key) = spare(&app);
+    app.set_button_actions(
+        &key,
+        &[
+            Action::Solo {
+                target: "session:discord.exe".into(),
+            },
+            Action::ShowWindow("obs64.exe".into()),
+            Action::SetLevel {
+                target: "monitor:display1".into(),
+                percent: 20,
+            },
+        ],
+    );
+    app.page = Page::Buttons;
+    app.open_button(key.clone());
+    frames(&mut app, &ctx, 3);
+    let titles: Vec<String> = app
+        .action_sections(&[])
+        .into_iter()
+        .map(|s| s.title)
+        .collect();
+    for wanted in ["Solo", "Switch to window"] {
+        assert!(titles.iter().any(|t| t == wanted), "{titles:?}");
+    }
+    for category in 0..titles.len() {
+        app.button_editor.choosing = Some(0);
+        app.button_editor.category = category;
+        frames(&mut app, &ctx, 1);
+    }
+    app.about_open = true;
+    frames(&mut app, &ctx, 3);
+    assert!(app.about_open, "it stays open until it is closed");
+    let _ = std::fs::remove_dir_all(root);
+}

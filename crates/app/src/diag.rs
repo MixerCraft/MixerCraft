@@ -80,7 +80,7 @@ fn install_crash_filter() {
 /// found" can be traced to the device, the driver, the API, or this app.
 #[derive(Clone, Debug)]
 pub struct MidiProbe {
-    /// The classic WinMM API (what `midir`, MIDIMaster and most tools use).
+    /// The classic WinMM API (what `midir` and most tools use).
     pub winmm_inputs: Vec<String>,
     pub winmm_outputs: Vec<String>,
     /// The newer WinRT API (Windows.Devices.Midi), which can see devices WinMM does not.

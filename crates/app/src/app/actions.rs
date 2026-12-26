@@ -2,6 +2,16 @@
 
 use super::*;
 
+/// The rest of a button's steps, waiting for a pause to end.
+pub(super) struct Sequence {
+    /// The settings key of the button (and gesture) the steps belong to.
+    key: String,
+    /// When to carry on, on the [`MixerCraft::now_ms`] clock.
+    at: u64,
+    /// The steps still to do, each with its row number (which names its sound or recording).
+    rest: std::collections::VecDeque<(usize, Action)>,
+}
+
 impl MixerCraft {
     /// The actions of a button, in the order they run.
     pub(super) fn button_actions(&self, key: &str) -> Vec<Action> {
@@ -50,6 +60,121 @@ impl MixerCraft {
         }
         list[row] = action.clone();
         self.set_button_actions(base, &list);
+    }
+
+    /// Carry out a button's steps, top to bottom. A "wait" step parks the ones after it until
+    /// [`Self::pump_sequences`] picks them up. Pressing the button again starts it afresh.
+    pub(super) fn run_steps(&mut self, key: &str, steps: Vec<Action>) {
+        self.sequences.retain(|s| s.key != key);
+        // Once the profile changes, letting the button go no longer reaches these steps, so
+        // nothing may be left waiting for that release.
+        let changes_profile = steps.iter().any(|a| matches!(a, Action::SwitchProfile(_)));
+        let steps = if changes_profile {
+            steps.iter().map(momentary).collect()
+        } else {
+            steps
+        };
+        self.continue_steps(key.to_string(), steps.into_iter().enumerate().collect());
+    }
+
+    /// Do steps until they run out or one says to wait.
+    fn continue_steps(
+        &mut self,
+        key: String,
+        mut rest: std::collections::VecDeque<(usize, Action)>,
+    ) {
+        while let Some((row, action)) = rest.pop_front() {
+            if let Action::Wait(ms) = action {
+                if !rest.is_empty() {
+                    let at = self.now_ms() + u64::from(ms);
+                    self.sequences.push(Sequence { key, at, rest });
+                    return;
+                }
+            } else {
+                self.perform_keyed(&action, &format!("{key}#{row}"));
+            }
+        }
+    }
+
+    /// A button that was being held has been let go: whatever it has not done yet must not start
+    /// something that only a release could stop.
+    pub(super) fn release_steps(&mut self, key: &str) {
+        for sequence in self.sequences.iter_mut().filter(|s| s.key == key) {
+            for (_, action) in &mut sequence.rest {
+                *action = momentary(action);
+            }
+        }
+    }
+
+    /// Carry on with any button whose pause is over, and load a profile a button asked for.
+    pub(super) fn pump_sequences(&mut self, ctx: &egui::Context) {
+        let now = self.now_ms();
+        let (due, waiting): (Vec<Sequence>, Vec<Sequence>) = std::mem::take(&mut self.sequences)
+            .into_iter()
+            .partition(|s| s.at <= now);
+        self.sequences = waiting;
+        for sequence in due {
+            self.continue_steps(sequence.key, sequence.rest);
+        }
+        if let Some(at) = self.sequences.iter().map(|s| s.at).min() {
+            ctx.request_repaint_after(Duration::from_millis(at.saturating_sub(now).max(5)));
+        }
+        if let Some(name) = self.next_profile.take() {
+            self.load_profile_by_name(&name);
+        }
+    }
+
+    /// Load another profile because a button asked for it.
+    fn load_profile_by_name(&mut self, name: &str) {
+        if name == self.engine.profile().name {
+            return;
+        }
+        let Some(profile) = self.profiles.iter().find(|p| p.name == name).cloned() else {
+            self.notify(format!("The profile \"{name}\" no longer exists"));
+            return;
+        };
+        // The buttons are about to change their meaning, so nothing may stay half pressed: end
+        // recordings and forget presses that are still being counted.
+        let recording: Vec<String> = self.rec_active.iter().cloned().collect();
+        for key in recording {
+            self.stop_recording(&key);
+        }
+        // The button that would end a solo may not exist in the next profile.
+        if let Err(e) = self.end_solo() {
+            self.notify(e);
+        }
+        self.gestures = Gestures::new(self.gestures.hold_ms, self.gestures.gap_ms);
+        self.switch_profile(profile);
+        self.notify(format!("Profile: {name}"));
+    }
+
+    /// Mute, unmute or toggle what a button step points at.
+    fn mute_step(&mut self, target: &str, how: MuteHow) -> Result<(), String> {
+        let target = decode(target);
+        let leaves = self.leaves(&target);
+        if leaves.is_empty() {
+            return Err("There is nothing to mute: that app or device isn't available".into());
+        }
+        let mute = match how {
+            MuteHow::Toggle => !self.muted_of(&target),
+            MuteHow::Mute => true,
+            MuteHow::Unmute => false,
+        };
+        leaves
+            .iter()
+            .try_for_each(|leaf| self.set_leaf_mute(leaf, mute))
+    }
+
+    /// Put the volume of what a button step points at to `percent`.
+    fn level_step(&mut self, target: &str, percent: u8) -> Result<(), String> {
+        let leaves = self.leaves(&decode(target));
+        if leaves.is_empty() {
+            return Err("There is no volume to set: that app or device isn't available".into());
+        }
+        let volume = f32::from(percent.min(100)) / 100.0;
+        leaves
+            .iter()
+            .try_for_each(|leaf| self.set_leaf_volume(leaf, volume))
     }
 
     /// Carry out a spare button's action (from the Test button).
@@ -254,11 +379,13 @@ impl MixerCraft {
 
     /// Whether a button has anything to do, by any gesture.
     pub(super) fn button_has_action(&self, base: &str) -> bool {
-        self.button_actions(base).iter().any(Action::is_ready)
+        // A pause on its own does nothing anyone would see, so it doesn't light the button.
+        let does_something = |a: &Action| a.is_ready() && !matches!(a, Action::Wait(_));
+        self.button_actions(base).iter().any(does_something)
             || self.button_gestures(base).iter().any(|g| {
                 self.button_actions(&format!("{base}{}", g.suffix()))
                     .iter()
-                    .any(Action::is_ready)
+                    .any(does_something)
             })
     }
 
@@ -292,6 +419,7 @@ impl MixerCraft {
             .any(|a| *a != Action::None);
         if wanted.is_empty() {
             if !down {
+                self.release_steps(&base);
                 for (row, action) in self.button_actions(&base).into_iter().enumerate() {
                     // A plain press isn't a hold: recording carries on until the next press.
                     if !matches!(action, Action::Record(_)) {
@@ -321,22 +449,28 @@ impl MixerCraft {
                 format!("{base}{}", ev.gesture.suffix())
             };
             crate::log_debug!("Button gesture: {} {:?}", ev.gesture.label(), ev.phase);
-            for (row, action) in self.button_actions(&key).into_iter().enumerate() {
-                let row_key = format!("{key}#{row}");
-                match ev.phase {
-                    // Nothing is held after a counted press, so "while held" actions become
-                    // ordinary ones (a sound plays through).
-                    mixercraft_core::gesture::Phase::Start if !ev.gesture.hold => {
-                        self.perform_keyed(&momentary(&action), &row_key);
-                    }
-                    mixercraft_core::gesture::Phase::Start => {
-                        self.perform_keyed(&action, &row_key);
-                    }
-                    mixercraft_core::gesture::Phase::End if ev.gesture.hold => {
-                        self.end_action(&action, &row_key);
-                    }
-                    mixercraft_core::gesture::Phase::End => {}
+            let actions = self.button_actions(&key);
+            match ev.phase {
+                // Nothing is held after a counted press, so "while held" actions become ordinary
+                // ones (a sound plays through).
+                mixercraft_core::gesture::Phase::Start if !ev.gesture.hold => {
+                    self.run_steps(&key, actions.iter().map(momentary).collect());
                 }
+                mixercraft_core::gesture::Phase::Start => self.run_steps(&key, actions),
+                mixercraft_core::gesture::Phase::End if ev.gesture.hold => {
+                    self.release_steps(&key);
+                    // A recording made by holding is ended by letting go, so one that has not
+                    // started by now must not start at all.
+                    for sequence in self.sequences.iter_mut().filter(|s| s.key == key) {
+                        sequence
+                            .rest
+                            .retain(|(_, a)| !matches!(a, Action::Record(_)));
+                    }
+                    for (row, action) in actions.iter().enumerate() {
+                        self.end_action(action, &format!("{key}#{row}"));
+                    }
+                }
+                mixercraft_core::gesture::Phase::End => {}
             }
         }
     }
@@ -425,6 +559,16 @@ impl MixerCraft {
                 }
                 Ok(())
             }
+            Action::Mute { target, how } => self.mute_step(target, *how),
+            Action::Solo { target } => self.solo_step(target),
+            Action::ShowWindow(exe) => crate::windows_list::show(exe),
+            Action::SetLevel { target, percent } => self.level_step(target, *percent),
+            Action::SwitchProfile(name) => {
+                self.next_profile = Some(name.clone());
+                Ok(())
+            }
+            // Waiting is done by `continue_steps`.
+            Action::Wait(_) => Ok(()),
             // Handled in perform_keyed.
             Action::Sound(_) | Action::Record(_) | Action::StopSounds => Ok(()),
         };

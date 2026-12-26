@@ -15,6 +15,7 @@ mod icons;
 #[macro_use]
 mod logger;
 mod markdown;
+mod monitors;
 mod online;
 mod osd;
 mod picker;
@@ -24,10 +25,12 @@ mod prefs;
 mod problem;
 mod profiles;
 mod screen_ui;
+mod shortcuts;
 mod style;
 mod tray;
 mod update;
 mod widgets;
+mod windows_list;
 
 /// Find the program's folders, open the window and run the app.
 fn main() -> eframe::Result {
