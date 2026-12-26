@@ -268,14 +268,26 @@ impl MixerCraft {
     /// Mute or unmute one app, device or plugin entry.
     pub(super) fn set_leaf_mute(&mut self, t: &Target, muted: bool) -> Result<(), String> {
         match t {
-            Target::Session(id) => self
-                .audio
-                .set_session_mute(id, muted)
-                .map_err(|e| e.to_string()),
-            Target::Device(id) => self
-                .audio
-                .set_device_mute(id, muted)
-                .map_err(|e| e.to_string()),
+            // The lists are only read back a few times a second, so note the change straight away:
+            // a second press before then must see it, or "toggle" would mute twice.
+            Target::Session(id) => {
+                self.audio
+                    .set_session_mute(id, muted)
+                    .map_err(|e| e.to_string())?;
+                for s in self.sessions.iter_mut().filter(|s| s.id == *id) {
+                    s.muted = muted;
+                }
+                Ok(())
+            }
+            Target::Device(id) => {
+                self.audio
+                    .set_device_mute(id, muted)
+                    .map_err(|e| e.to_string())?;
+                for d in self.devices.iter_mut().filter(|d| d.id == *id) {
+                    d.muted = muted;
+                }
+                Ok(())
+            }
             // A monitor has no mute, so "muted" means turned right down until it is unmuted.
             Target::Monitor(id) => {
                 self.monitors.set_dimmed(id, muted);
