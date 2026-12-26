@@ -88,6 +88,12 @@ def main():
         return
     # GitHub's own webhooks use an address ending in /github, which only understands GitHub's posts.
     webhook = webhook.split("?")[0].rstrip("/").removesuffix("/github")
+    if not re.fullmatch(r"https://(?:\w+\.)?discord(?:app)?\.com/api/(?:v\d+/)?webhooks/\d+/[\w-]+", webhook):
+        sys.exit(
+            "::error::The DISCORD_RELEASE_WEBHOOK secret isn't a webhook address. It starts with "
+            "https://discord.com/api/webhooks/ (a bot token won't work). In Discord: the channel's "
+            "settings > Integrations > Webhooks > Copy Webhook URL"
+        )
     request = urllib.request.Request(
         webhook + "?with_components=true&wait=true",
         data=json.dumps(body).encode(),
