@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.8.1
+
+* **Edit order** on the **Buttons** page: drag your buttons into the order you want, or move them with the arrows.
+* The step list keeps sound, screens and plugins apart. **Mute**, **Set volume** and **Solo** list apps and audio
+  devices, monitors are under **Screens**, and everything from a plugin is under the plugin's own name.
+* Lights are no longer offered for muting. **Solo** on a light, room or zone turns the other ones off and back on
+  again. Key Lights 1.2.1 and Philips Hue 1.1.1 leave "all lights" out of it.
+* A button can hold as many steps from a plugin as you like, such as one for each light.
+* Lists and columns fit the window and scroll, with a little room above the status bar.
+* A plugin channel that is on a fader is no longer also listed under **Not available now**.
+
 ## 0.8.0
 
 * **Solo** button on every sound channel: hear only that one, press again to bring the others back. It lights up while

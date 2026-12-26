@@ -852,15 +852,20 @@ impl MixerCraft {
                     .show(ui, |ui| self.list_pane(ui));
             }
         }
-        egui::CentralPanel::default().show(ui, |ui| match self.page {
-            Page::Mixer => self.mixer_page(ui),
-            // These pages have a width they need: narrower than that, they scroll sideways.
-            Page::Profiles => side_scroll(ui, "profiles", 760.0, |ui| self.profile_page(ui)),
-            Page::Store => self.store_page(ui),
-            Page::Buttons => side_scroll(ui, "buttons", 720.0, |ui| self.buttons_page(ui)),
-            Page::Plugins => side_scroll(ui, "plugins", 600.0, |ui| self.plugins_page(ui)),
-            Page::Settings => self.settings_page(ui),
-        });
+        // A little room above the status bar, so that nothing runs into its outline.
+        let mut page = egui::Frame::central_panel(ui.style());
+        page.inner_margin.bottom = 14;
+        egui::CentralPanel::default()
+            .frame(page)
+            .show(ui, |ui| match self.page {
+                Page::Mixer => self.mixer_page(ui),
+                // These pages have a width they need: narrower than that, they scroll sideways.
+                Page::Profiles => side_scroll(ui, "profiles", 760.0, |ui| self.profile_page(ui)),
+                Page::Store => self.store_page(ui),
+                Page::Buttons => self.buttons_page(ui),
+                Page::Plugins => side_scroll(ui, "plugins", 600.0, |ui| self.plugins_page(ui)),
+                Page::Settings => self.settings_page(ui),
+            });
         self.confirm_delete_modal(ui);
         self.confirm_plugin_delete_modal(ui);
         self.control_config_window(ui);

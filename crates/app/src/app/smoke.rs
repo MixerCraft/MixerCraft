@@ -2143,3 +2143,114 @@ fn a_monitor_channel_has_no_gain_and_is_dimmed_rather_than_muted() {
     assert!(app.action_entry(&step).label.starts_with("Dim / restore"));
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn the_step_lists_keep_sound_screens_and_plugins_apart() {
+    let (mut app, root) = app("step-lists");
+    let ctx = egui::Context::default();
+    wait_for_monitors(&mut app, &ctx);
+    let id = "com.mixercraft.discord";
+    let plugin = app.plugin_mut(id).expect("shipped");
+    for (channel, name) in [
+        ("switch", "Lamp"),
+        ("voice", "Voice"),
+        ("other", "Other voice"),
+    ] {
+        let mut assignment = crate::plugins::PluginAssignment::default();
+        assignment.name = name.into();
+        plugin.assignments.insert(channel.into(), assignment);
+    }
+    plugin.strips.insert(
+        "switch".into(),
+        mixercraft_plugin_host::protocol::StripStyle::default()
+            .with(&serde_json::json!({ "button": "power" })),
+    );
+    // A plugin channel on a fader is not "missing": it is listed once, under its plugin.
+    let lamp = Target::Plugin {
+        plugin_id: id.into(),
+        assignment_id: "switch".into(),
+    };
+    app.engine.set_target(0, lamp.clone());
+    let listed = app
+        .picker_sections()
+        .iter()
+        .flat_map(|s| &s.entries)
+        .filter(|e| e.key == lamp)
+        .count();
+    assert_eq!(listed, 1);
+
+    let sections = app.action_sections(&[]);
+    let section = |title: &str| sections.iter().find(|s| s.title == title).expect(title);
+    for title in ["Mute", "Set volume", "Solo"] {
+        for e in &section(title).entries {
+            assert!(
+                !e.key.contains("monitor:") && !e.key.contains("plugin:"),
+                "{title}: {}",
+                e.key
+            );
+        }
+    }
+    let screens = section("Screens");
+    assert!(screens.entries.iter().all(|e| e.key.contains("monitor:")));
+    let name = app
+        .plugins
+        .iter()
+        .find(|p| p.id() == id)
+        .map(|p| p.installed.manifest.name.clone())
+        .expect("shipped");
+    let own = section(&name);
+    let labels: Vec<&str> = own.entries.iter().map(|e| e.label.as_str()).collect();
+    let has = |start: &str, end: &str| {
+        labels
+            .iter()
+            .any(|l| l.starts_with(start) && l.ends_with(end))
+    };
+    // Sound channels can be muted; something with a power switch cannot, but has a level.
+    assert!(has("Mute / unmute", "Voice"), "{labels:?}");
+    assert!(
+        !has("", "mute: Lamp") && !has("Turn on", "Lamp"),
+        "{labels:?}"
+    );
+    assert!(has("Set volume", "Voice"), "{labels:?}");
+    assert!(has("Solo", "Voice") && !has("Solo", "Lamp"), "{labels:?}");
+    assert!(has("Set level", "Lamp"), "{labels:?}");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn buttons_can_be_put_in_any_order() {
+    let (mut app, root) = app("button-order");
+    let ctx = egui::Context::default();
+    app.page = Page::Buttons;
+    app.button_editor.reordering = true;
+    frames(&mut app, &ctx, 3);
+    let id = app.engine.profile().id.clone();
+    let own = app.engine.profile().generic_buttons();
+    let ids: Vec<String> = own
+        .iter()
+        .map(|i| app.engine.profile().controls[*i].id.clone())
+        .collect();
+    assert!(ids.len() > 2);
+    // The last to the front, then back to the end.
+    app.move_button(ids.len() - 1, 0);
+    let order = app.store.get().mixer.button_order[&id].clone();
+    assert_eq!(order[0], ids[ids.len() - 1]);
+    assert_eq!(order[1..], ids[..ids.len() - 1]);
+    app.move_button(0, ids.len());
+    assert_eq!(app.store.get().mixer.button_order[&id], ids);
+    frames(&mut app, &ctx, 3);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_button_can_have_several_steps_from_one_plugin() {
+    let (app, root) = app("plugin-steps");
+    let step = |button: &str| Action::Plugin {
+        plugin_id: "com.mixercraft.discord".into(),
+        button_id: button.into(),
+        amount: None,
+    };
+    let steps = [step("mute"), step("deafen")];
+    assert!(app.taken_slots(&steps, 2).is_empty());
+    let _ = std::fs::remove_dir_all(root);
+}

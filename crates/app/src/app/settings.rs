@@ -418,7 +418,8 @@ impl MixerCraft {
                     });
                     ui.horizontal(|ui| {
                         ui.add_space(24.0);
-                        ui.label(RichText::new(lvl.describe()).small().color(pal.muted));
+                        let help = RichText::new(lvl.describe()).small().color(pal.muted);
+                        ui.add(egui::Label::new(help).wrap());
                     });
                 }
             });
@@ -495,7 +496,7 @@ impl MixerCraft {
             );
             egui::ScrollArea::both()
                 .id_salt("log_view")
-                .max_height(320.0)
+                .max_height((ui.ctx().content_rect().height() - 260.0).clamp(160.0, 640.0))
                 .stick_to_bottom(true)
                 .auto_shrink([false, true])
                 .show(ui, |ui| {

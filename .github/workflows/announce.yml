@@ -1,0 +1,33 @@
+# Posts a release to Discord and pings the release role. The Release workflow runs this when it
+# finishes; it can also be started by hand (Actions > Announce on Discord > Run workflow) to post a
+# version again. It needs the repository secret DISCORD_RELEASE_WEBHOOK.
+name: Announce on Discord
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Released version to announce, for example 0.8.1"
+        required: true
+        type: string
+  workflow_call:
+    inputs:
+      version:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    name: Post to Discord
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Post the announcement
+        env:
+          VERSION: ${{ inputs.version }}
+          DISCORD_RELEASE_WEBHOOK: ${{ secrets.DISCORD_RELEASE_WEBHOOK }}
+          DISCORD_RELEASE_ROLE_ID: "1586390595314917522"
+        run: python3 scripts/announce_discord.py

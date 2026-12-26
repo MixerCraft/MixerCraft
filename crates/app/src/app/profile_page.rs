@@ -190,6 +190,9 @@ impl MixerCraft {
             if let Some(t) = m.targets.remove(old_id) {
                 m.targets.insert(new_id.to_string(), t);
             }
+            if let Some(order) = m.button_order.remove(old_id) {
+                m.button_order.insert(new_id.to_string(), order);
+            }
             // These are all keyed "<profile id>|<something>".
             let prefix = format!("{old_id}|");
             rekey(&mut m.buttons, &prefix, new_id);
@@ -330,6 +333,7 @@ impl MixerCraft {
         let (pid, prefix) = (p.id.clone(), format!("{}|", p.id));
         self.store.update(|s| {
             s.mixer.targets.remove(&pid);
+            s.mixer.button_order.remove(&pid);
             s.mixer.buttons.retain(|k, _| !k.starts_with(&prefix));
         });
         self.notify(format!("Deleted “{}”", p.name));
@@ -749,7 +753,7 @@ impl MixerCraft {
                 });
                 egui::ScrollArea::vertical()
                     .id_salt("groups")
-                    .max_height(420.0)
+                    .max_height(ui.available_height().max(120.0))
                     .show(ui, |ui| {
                         for (i, g) in profile.groups.iter().enumerate() {
                             if ui.selectable_label(self.sel_group == i, &g.name).clicked() {
@@ -967,7 +971,7 @@ impl MixerCraft {
                 });
                 egui::ScrollArea::vertical()
                     .id_salt("controls")
-                    .max_height(420.0)
+                    .max_height(ui.available_height().max(120.0))
                     .show(ui, |ui| {
                         for (i, c) in profile.controls.iter().enumerate() {
                             ui.horizontal(|ui| {

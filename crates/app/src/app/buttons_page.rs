@@ -175,11 +175,7 @@ impl MixerCraft {
             ),
             Action::Mute { target, how } => {
                 let t = self.entry_for(&decode(target));
-                // A monitor has no mute: the step dims it.
-                let verb = match (target.starts_with("monitor:"), how) {
-                    (false, how) => how.label(),
-                    (true, how) => dim_label(*how),
-                };
+                let verb = self.mute_label(&decode(target), *how);
                 e(
                     format!("{verb}: {}", t.label),
                     String::new(),
@@ -190,10 +186,10 @@ impl MixerCraft {
             }
             Action::SetLevel { target, percent } => {
                 let t = self.entry_for(&decode(target));
-                let what = if target.starts_with("monitor:") {
-                    "brightness"
-                } else {
-                    "volume"
+                let what = match self.level_name(&decode(target)) {
+                    "Brightness" => "brightness",
+                    "Level" => "level",
+                    _ => "volume",
                 };
                 e(
                     format!("Set {what} to {percent}%: {}", t.label),
@@ -214,9 +210,14 @@ impl MixerCraft {
                 e("Solo…".into(), String::new(), IconKind::Master, None, true)
             }
             Action::Solo { target } => {
-                let t = self.entry_for(&decode(target));
+                let leaf = decode(target);
+                let t = self.entry_for(&leaf);
+                let name = match self.plugin_style(&leaf).map(|s| s.button) {
+                    Some(StripButton::Power) => light_name(&t.label),
+                    _ => &t.label,
+                };
                 e(
-                    format!("Solo: {}", t.label),
+                    format!("Solo: {name}"),
                     String::new(),
                     t.kind,
                     t.exe_path,
@@ -275,6 +276,42 @@ impl MixerCraft {
         }
     }
 
+    /// The strip a plugin gives the channel `target`, when it is a plugin's.
+    fn plugin_style(&self, target: &Target) -> Option<StripStyle> {
+        let Target::Plugin {
+            plugin_id,
+            assignment_id,
+        } = target
+        else {
+            return None;
+        };
+        let plugin = self.plugins.iter().find(|p| p.id() == plugin_id)?;
+        Some(plugin.strip_style(assignment_id))
+    }
+
+    /// What a mute step is called for what it acts on: monitors are dimmed, and things such as
+    /// lights are turned on and off.
+    pub(super) fn mute_label(&self, target: &Target, how: MuteHow) -> &'static str {
+        match (target, self.plugin_style(target).map(|s| s.button)) {
+            (Target::Monitor(_), _) | (_, Some(StripButton::Screen)) => dim_label(how),
+            (_, Some(StripButton::Power)) => match how {
+                MuteHow::Toggle => "Turn on or off",
+                MuteHow::Mute => "Turn off",
+                MuteHow::Unmute => "Turn on",
+            },
+            _ => how.label(),
+        }
+    }
+
+    /// What the number of a "set" step is for what it acts on.
+    pub(super) fn level_name(&self, target: &Target) -> &'static str {
+        match (target, self.plugin_style(target).map(|s| s.button)) {
+            (Target::Monitor(_), _) => "Brightness",
+            (_, Some(StripButton::Power | StripButton::Screen)) => "Level",
+            _ => "Volume",
+        }
+    }
+
     /// Which kind of thing an action does. A button can hold only one action of each kind (one input
     /// device, one output device, one media key...), so choosing a second of a kind is not offered.
     pub(super) fn action_slot(&self, action: &Action) -> Option<String> {
@@ -295,11 +332,12 @@ impl MixerCraft {
             Action::Mute { .. }
             | Action::SetLevel { .. }
             | Action::ShowWindow(_)
-            | Action::Wait(_) => return None,
+            | Action::Wait(_)
+            // A plugin's actions are for different things (lights, scenes...), so any number.
+            | Action::Plugin { .. } => return None,
             Action::Solo { .. } => "solo".into(),
             Action::SwitchProfile(_) => "profile".into(),
             Action::StopSounds => "stopsounds".into(),
-            Action::Plugin { plugin_id, .. } => format!("plugin:{plugin_id}"),
         })
     }
 
@@ -311,6 +349,102 @@ impl MixerCraft {
             .filter(|(i, _)| *i != except_row)
             .filter_map(|(_, a)| self.action_slot(a))
             .collect()
+    }
+
+    /// Everything one plugin offers a button: its own actions, then what can be done with each of
+    /// its channels. Only sound channels are muted or soloed; things that switch on and off (lights)
+    /// have their own actions from the plugin.
+    fn plugin_steps(
+        &self,
+        p: &PluginEntry,
+        free: &dyn Fn(&Action) -> bool,
+    ) -> (Vec<Entry<String>>, Vec<picker::Place>) {
+        let mut types: Vec<_> = p.button_types.iter().collect();
+        types.sort_by_key(|(_, b)| b.order);
+        let action = |id: &str| Action::Plugin {
+            plugin_id: p.id().into(),
+            button_id: id.into(),
+            amount: None,
+        };
+        types.retain(|(id, _)| free(&action(id)));
+        let mut entries: Vec<Entry<String>> = types
+            .iter()
+            .map(|(id, _)| self.action_entry(&action(id)))
+            .collect();
+        let mut places = p.places(types.iter().map(|(id, b)| (id.as_str(), b.name.as_str())));
+
+        let mut channels: Vec<_> = p.assignments.iter().collect();
+        channels.sort_by_key(|(_, a)| a.order);
+        let named = p.places(
+            channels
+                .iter()
+                .map(|(id, a)| (id.as_str(), a.name.as_str())),
+        );
+        // How many channels a solo would pick between in each menu, counted once for the list.
+        let mut choices = std::collections::HashMap::new();
+        for ((id, _), place) in channels.iter().zip(&named) {
+            let light = p.is_light_channel(id);
+            if !light || p.can_solo(id) {
+                let menu = (light, super::solo::solo_level(&place.path, light));
+                *choices.entry(menu).or_insert(0) += 1;
+            }
+        }
+        for heading in ["Mute", "Solo", "Set volume", "Set level"] {
+            for ((id, channel), place) in channels.iter().zip(&named) {
+                let style = p.strip_style(id);
+                let target = encode(&Target::Plugin {
+                    plugin_id: p.id().into(),
+                    assignment_id: (*id).clone(),
+                });
+                let step = match heading {
+                    "Mute" if style.button == StripButton::Mute => Action::Mute {
+                        target,
+                        how: MuteHow::Toggle,
+                    },
+                    // Only worth offering when there is something else to silence.
+                    "Solo"
+                        if p.can_solo(id) && {
+                            let light = p.is_light_channel(id);
+                            let menu = (light, super::solo::solo_level(&place.path, light));
+                            choices.get(&menu).is_some_and(|n| *n > 1)
+                        } =>
+                    {
+                        Action::Solo { target }
+                    }
+                    // Sound has a volume; anything else (brightness, colour) has a level.
+                    "Set volume" | "Set level"
+                        if (heading == "Set volume") == (style.button == StripButton::Mute) =>
+                    {
+                        Action::SetLevel {
+                            target,
+                            percent: 50,
+                        }
+                    }
+                    _ => continue,
+                };
+                if !free(&step) {
+                    continue;
+                }
+                entries.push(self.action_entry(&step));
+                let mut path = vec![heading.to_string()];
+                path.extend(place.path.iter().cloned());
+                let mut label = if place.path.is_empty() {
+                    channel.name.clone()
+                } else {
+                    place.label.clone()
+                };
+                // A light is soloed as a whole, so it goes by its own name.
+                if heading == "Solo" && p.is_light_channel(id) {
+                    path.truncate(path.len().max(2) - 1);
+                    label = light_name(&channel.name).to_string();
+                    if let Some(shown) = entries.last_mut() {
+                        shown.label = format!("Solo: {label}");
+                    }
+                }
+                places.push(picker::Place { path, label });
+            }
+        }
+        (entries, places)
     }
 
     /// The actions a button row can choose from, without the kinds in `taken`.
@@ -375,17 +509,8 @@ impl MixerCraft {
             ]),
         });
         for p in &self.plugins {
-            let mut types: Vec<_> = p.button_types.iter().collect();
-            types.sort_by_key(|(_, b)| b.order);
-            let action = |id: &str| Action::Plugin {
-                plugin_id: p.id().into(),
-                button_id: id.into(),
-                amount: None,
-            };
-            types.retain(|(id, _)| free(&action(id)));
-            if !types.is_empty() {
-                let entries = types.iter().map(|(id, _)| entry(action(id))).collect();
-                let places = p.places(types.iter().map(|(id, b)| (id.as_str(), b.name.as_str())));
+            let (entries, places) = self.plugin_steps(p, &free);
+            if !entries.is_empty() {
                 sections.push(Section {
                     title: p.installed.manifest.name.clone(),
                     entries,
@@ -393,52 +518,80 @@ impl MixerCraft {
                 });
             }
         }
-        // Muting and setting a level work on anything a mixer channel can control. They come first
-        // in the list because they are the most used.
+        // Muting and setting a volume work on sound: apps and audio devices. Monitors are listed
+        // under "Screens" and a plugin's channels under the plugin's own name. These lists come
+        // first because they are the most used.
         let targets = self.picker_sections();
-        let on_targets = |title: &str, make: &dyn Fn(String) -> Action| {
-            let mut entries = Vec::new();
-            let mut places = Vec::new();
-            for section in &targets {
-                for target in &section.entries {
-                    entries.push(entry(make(encode(&target.key))));
-                    places.push(picker::Place {
-                        path: vec![section.title.clone()],
-                        label: target.label.clone(),
-                    });
+        let on_targets =
+            |title: &str, wanted: &dyn Fn(&Target) -> bool, make: &dyn Fn(String) -> Action| {
+                let mut entries = Vec::new();
+                let mut places = Vec::new();
+                for section in &targets {
+                    for target in section.entries.iter().filter(|t| wanted(&t.key)) {
+                        let action = make(encode(&target.key));
+                        if !free(&action) {
+                            continue;
+                        }
+                        entries.push(entry(action));
+                        places.push(picker::Place {
+                            path: vec![section.title.clone()],
+                            label: target.label.clone(),
+                        });
+                    }
                 }
-            }
-            Section {
-                title: title.into(),
-                entries,
-                places: Some(places),
-            }
-        };
-        let mut mute = on_targets("Mute", &|target| Action::Mute {
+                Section {
+                    title: title.into(),
+                    entries,
+                    places: Some(places),
+                }
+            };
+        let sound = |t: &Target| !matches!(t, Target::Monitor(_) | Target::Plugin { .. });
+        let screen = |t: &Target| matches!(t, Target::Monitor(_));
+        let mute = on_targets("Mute", &sound, &|target| Action::Mute {
             target,
             how: MuteHow::Toggle,
         });
-        // Monitors aren't muted, so they are listed apart, as dimming.
-        let mut dim = on_targets("Dim screen", &|target| Action::Mute {
-            target,
-            how: MuteHow::Toggle,
-        });
-        keep_entries(&mut mute, |key| !key.contains("monitor:"));
-        keep_entries(&mut dim, |key| key.contains("monitor:"));
-        let level = on_targets("Set volume", &|target| Action::SetLevel {
+        let level = on_targets("Set volume", &sound, &|target| Action::SetLevel {
             target,
             percent: 50,
         });
         // Solo mutes "the others", which means nothing for the master volume.
-        let mut solo = on_targets("Solo", &|target| Action::Solo { target });
-        keep_entries(&mut solo, |key| {
-            free(&Action::parse(key)) && !key.ends_with(":master")
+        let solo = on_targets("Solo", &|t| sound(t) && *t != Target::Master, &|target| {
+            Action::Solo { target }
         });
-        let mut first = vec![mute, level, solo];
-        if !dim.entries.is_empty() {
-            first.insert(1, dim);
+        // Monitors aren't muted: they are dimmed, or set to a brightness.
+        let mut screens = on_targets("Screens", &screen, &|target| Action::Mute {
+            target,
+            how: MuteHow::Toggle,
+        });
+        let brightness = on_targets("Screens", &screen, &|target| Action::SetLevel {
+            target,
+            percent: 50,
+        });
+        if let Some(places) = &mut screens.places {
+            for place in places {
+                place.path = vec!["Dim and restore".into()];
+            }
         }
-        sections.splice(0..0, first);
+        screens.entries.extend(brightness.entries);
+        if let (Some(places), Some(more)) = (&mut screens.places, brightness.places) {
+            places.extend(more.into_iter().map(|p| picker::Place {
+                path: vec!["Set brightness".into()],
+                label: p.label,
+            }));
+        }
+        // With more than one monitor, one can be left bright while the others are dimmed.
+        if self.monitors.all().len() > 1 {
+            let only = on_targets("Screens", &screen, &|target| Action::Solo { target });
+            screens.entries.extend(only.entries);
+            if let (Some(places), Some(more)) = (&mut screens.places, only.places) {
+                places.extend(more.into_iter().map(|p| picker::Place {
+                    path: vec!["Solo".into()],
+                    label: p.label,
+                }));
+            }
+        }
+        sections.splice(0..0, [mute, level, solo, screens]);
         sections.push(Section {
             title: "Switch to window".into(),
             places: None,
@@ -574,13 +727,7 @@ pub(super) fn dim_label(how: MuteHow) -> &'static str {
     }
 }
 
-/// Keep only the entries of a section whose key passes `wanted`, with their places.
-fn keep_entries(section: &mut Section<String>, wanted: impl Fn(&str) -> bool) {
-    let keep: Vec<bool> = section.entries.iter().map(|e| wanted(&e.key)).collect();
-    let mut flags = keep.iter();
-    section.entries.retain(|_| flags.next() == Some(&true));
-    if let Some(places) = &mut section.places {
-        let mut flags = keep.iter();
-        places.retain(|_| flags.next() == Some(&true));
-    }
+/// A light's name without the "brightness" its channel adds to it.
+fn light_name(channel: &str) -> &str {
+    channel.rsplit_once(": ").map_or(channel, |(name, _)| name)
 }

@@ -165,6 +165,17 @@ impl PluginEntry {
         self.strips.get(assignment_id).copied().unwrap_or_default()
     }
 
+    /// Whether a button can solo this channel. For a light that means turning the others off, and
+    /// it is the brightness channel that stands for the light. A plugin says `solo: false` for a
+    /// channel there is no point in soloing, such as one that is every light at once.
+    pub fn can_solo(&self, assignment_id: &str) -> bool {
+        if self.is_light_channel(assignment_id) {
+            return assignment_id.ends_with(":bri")
+                && self.strips.get(assignment_id).is_none_or(|s| s.solo);
+        }
+        self.strip_style(assignment_id).solo
+    }
+
     /// The plugin's channels as the strips on its screens show them.
     pub fn strip_channels(&self) -> BTreeMap<String, crate::screen_ui::StripChannel> {
         self.assignments

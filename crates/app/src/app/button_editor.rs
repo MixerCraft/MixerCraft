@@ -17,6 +17,20 @@ pub(super) struct ButtonEditor {
     pub(super) category: usize,
     /// What has been typed to search the chooser.
     search: String,
+    /// The list of buttons is being put in order.
+    pub(super) reordering: bool,
+}
+
+/// The button being dragged to another place in the list: its position now.
+struct DraggedButton(usize);
+
+/// Six dots: the sign that something can be dragged.
+fn grip(painter: &egui::Painter, left: egui::Pos2, colour: egui::Color32) {
+    for x in [3.0, 9.0] {
+        for y in [-6.0, 0.0, 6.0] {
+            painter.circle_filled(left + egui::vec2(x, y), 1.6, colour);
+        }
+    }
 }
 
 /// One spare button of the loaded profile.
@@ -42,8 +56,15 @@ impl MixerCraft {
     /// The loaded profile's spare buttons.
     fn spare_buttons(&self) -> Vec<Spare> {
         let profile = self.engine.profile();
-        profile
-            .generic_buttons()
+        let mut buttons = profile.generic_buttons();
+        // The user's own order; buttons it doesn't name follow in the profile's order.
+        if let Some(order) = self.store.get().mixer.button_order.get(&profile.id) {
+            buttons.sort_by_key(|i| {
+                let id = &profile.controls[*i].id;
+                order.iter().position(|o| o == id).unwrap_or(order.len())
+            });
+        }
+        buttons
             .into_iter()
             .map(|i| Spare {
                 key: format!("{}|{}", profile.id, profile.controls[i].id),
@@ -51,6 +72,26 @@ impl MixerCraft {
                 control: i,
             })
             .collect()
+    }
+
+    /// Move the button at `from` in the list so that it sits before what is now at `to`
+    /// (`to` = the number of buttons puts it at the end), and remember the order.
+    pub(super) fn move_button(&mut self, from: usize, to: usize) {
+        let profile = self.engine.profile();
+        let id = profile.id.clone();
+        let mut order: Vec<String> = self
+            .spare_buttons()
+            .iter()
+            .map(|b| profile.controls[b.control].id.clone())
+            .collect();
+        if from >= order.len() || to > order.len() || to == from || to == from + 1 {
+            return;
+        }
+        let moved = order.remove(from);
+        order.insert(if to > from { to - 1 } else { to }, moved);
+        self.store.update(|p| {
+            p.mixer.button_order.insert(id, order);
+        });
     }
 
     /// The user's own name for a button, or the profile's.
@@ -108,15 +149,42 @@ impl MixerCraft {
     /// The list of buttons, one card each, and the press timings.
     fn button_list(&mut self, ui: &mut egui::Ui, buttons: &[Spare]) {
         let pal = self.style.palette.clone();
-        ui.heading("Buttons");
-        ui.label(
-            RichText::new("Buttons this profile doesn't use for mute, assign or run. Choose one to set what it does; its light comes on while it has something to do.")
-                .color(pal.muted),
-        );
+        let reordering = self.button_editor.reordering;
+        ui.horizontal(|ui| {
+            ui.heading("Buttons");
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let text = if reordering { "Done" } else { "Edit order" };
+                if buttons.len() > 1 && ui.button(text).clicked() {
+                    self.button_editor.reordering = !reordering;
+                }
+                let id = self.engine.profile().id.clone();
+                if reordering
+                    && self.store.get().mixer.button_order.contains_key(&id)
+                    && ui
+                        .button("Reset order")
+                        .on_hover_text("Go back to the order the profile lists them in")
+                        .clicked()
+                {
+                    self.store.update(|p| {
+                        p.mixer.button_order.remove(&id);
+                    });
+                }
+            });
+        });
+        let help = if reordering {
+            "Drag a button to where you want it, or use the arrows. Click Done when you're finished."
+        } else {
+            "Buttons this profile doesn't use for mute, assign or run. Choose one to set what it does; its light comes on while it has something to do."
+        };
+        ui.label(RichText::new(help).color(pal.muted));
         self.press_timings(ui);
         ui.separator();
         if buttons.is_empty() {
             ui.label("This profile has no spare buttons.");
+            return;
+        }
+        if reordering {
+            self.button_order_list(ui, buttons);
             return;
         }
         let mut open: Option<String> = None;
@@ -177,6 +245,112 @@ impl MixerCraft {
         });
         if let Some(key) = open {
             self.open_button(key);
+        }
+    }
+
+    /// The list while it is being put in order: one short card each, to drag or nudge.
+    fn button_order_list(&mut self, ui: &mut egui::Ui, buttons: &[Spare]) {
+        let pal = self.style.palette.clone();
+        let mut moved: Option<(usize, usize)> = None;
+        egui::ScrollArea::vertical()
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let dragged = egui::DragAndDrop::payload::<DraggedButton>(ui.ctx());
+                // Dragging near the top or bottom scrolls a list too long for the window.
+                if let (Some(_), Some(at)) = (&dragged, ui.ctx().pointer_interact_pos()) {
+                    let view = ui.clip_rect();
+                    let step = if at.y < view.top() + 30.0 {
+                        8.0
+                    } else if at.y > view.bottom() - 30.0 {
+                        -8.0
+                    } else {
+                        0.0
+                    };
+                    if step != 0.0 {
+                        ui.scroll_with_delta(egui::vec2(0.0, step));
+                        ui.ctx().request_repaint();
+                    }
+                }
+                for (n, spare) in buttons.iter().enumerate() {
+                    let held = dragged.as_ref().is_some_and(|d| d.0 == n);
+                    let card = egui::Frame::new()
+                        .fill(if held { pal.hover } else { pal.raised })
+                        .stroke(Stroke::new(1.0, pal.divider))
+                        .corner_radius(egui::CornerRadius::same(12))
+                        .inner_margin(egui::Margin::symmetric(14, 8))
+                        .show(ui, |ui| {
+                            ui.set_width(ui.available_width());
+                            // Laid out from the right, so the arrows always fit and the rest of
+                            // the card is the handle to drag by.
+                            let right = egui::Layout::right_to_left(egui::Align::Center);
+                            ui.allocate_ui_with_layout(
+                                egui::vec2(ui.available_width(), 28.0),
+                                right,
+                                |ui| {
+                                    if ui
+                                        .add_enabled(n + 1 < buttons.len(), egui::Button::new("▼"))
+                                        .on_hover_text("Move down")
+                                        .clicked()
+                                    {
+                                        moved = Some((n, n + 2));
+                                    }
+                                    if ui
+                                        .add_enabled(n > 0, egui::Button::new("▲"))
+                                        .on_hover_text("Move up")
+                                        .clicked()
+                                    {
+                                        moved = Some((n, n - 1));
+                                    }
+                                    let (rect, handle) = ui.allocate_exact_size(
+                                        egui::vec2(ui.available_width(), 28.0),
+                                        egui::Sense::drag(),
+                                    );
+                                    grip(ui.painter(), rect.left_center(), pal.muted);
+                                    let text = rect.with_min_x(rect.left() + 26.0);
+                                    let left = egui::Layout::left_to_right(egui::Align::Center);
+                                    let mut inside = ui.new_child(
+                                        egui::UiBuilder::new().max_rect(text).layout(left),
+                                    );
+                                    inside.set_clip_rect(text.intersect(ui.clip_rect()));
+                                    let name = RichText::new(self.button_name(spare)).strong();
+                                    inside.add(egui::Label::new(name).selectable(false).truncate());
+                                    if let Some(does) = self.summary(&spare.key) {
+                                        let does = RichText::new(does).color(pal.muted);
+                                        inside.add(
+                                            egui::Label::new(does).selectable(false).truncate(),
+                                        );
+                                    }
+                                    handle.dnd_set_drag_payload(DraggedButton(n));
+                                    handle.on_hover_cursor(egui::CursorIcon::Grab);
+                                },
+                            );
+                        });
+                    // A line shows where the dragged button will land.
+                    let row = card.response;
+                    if let (Some(from), Some(at)) = (
+                        row.dnd_hover_payload::<DraggedButton>(),
+                        ui.ctx().pointer_interact_pos(),
+                    ) {
+                        let above = at.y < row.rect.center().y;
+                        let (to, y) = if above {
+                            (n, row.rect.top() - 2.0)
+                        } else {
+                            (n + 1, row.rect.bottom() + 2.0)
+                        };
+                        ui.painter()
+                            .hline(row.rect.x_range(), y, Stroke::new(3.0, pal.accent));
+                        if row.dnd_release_payload::<DraggedButton>().is_some() {
+                            moved = Some((from.0, to));
+                        }
+                    }
+                    ui.add_space(4.0);
+                }
+                if dragged.is_some() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                }
+            });
+        if let Some((from, to)) = moved {
+            self.move_button(from, to);
         }
     }
 
@@ -502,25 +676,33 @@ impl MixerCraft {
         });
         ui.add_space(4.0);
         let search = self.button_editor.search.trim().to_lowercase();
+        let height = ui.available_height();
         ui.horizontal_top(|ui| {
+            // Each column takes the height left in the window and scrolls on its own.
+            ui.set_min_height(height);
             ui.vertical(|ui| {
-                ui.set_width(170.0);
-                for (i, section) in sections.iter().enumerate() {
-                    let on = search.is_empty() && i == self.button_editor.category;
-                    if ui
-                        .add_sized([164.0, 28.0], egui::Button::selectable(on, &section.title))
-                        .clicked()
-                    {
-                        self.button_editor.category = i;
-                        self.button_editor.search.clear();
-                    }
-                }
+                ui.set_width(180.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("step_kinds")
+                    .auto_shrink([false, false])
+                    .max_height(height)
+                    .show(ui, |ui| {
+                        for (i, section) in sections.iter().enumerate() {
+                            let on = search.is_empty() && i == self.button_editor.category;
+                            let button = egui::Button::selectable(on, &section.title);
+                            if ui.add_sized([164.0, 28.0], button).clicked() {
+                                self.button_editor.category = i;
+                                self.button_editor.search.clear();
+                            }
+                        }
+                    });
             });
             ui.separator();
             ui.vertical(|ui| {
                 egui::ScrollArea::vertical()
                     .id_salt(("steps", self.button_editor.category))
                     .auto_shrink([false, false])
+                    .max_height(height)
                     .show(ui, |ui| {
                         // A search looks through every kind of step; otherwise show one kind.
                         for (i, section) in sections.iter().enumerate() {
@@ -649,11 +831,7 @@ impl MixerCraft {
         match action {
             Action::Mute { target, how } => {
                 for choice in MuteHow::ALL {
-                    let label = if target.starts_with("monitor:") {
-                        super::buttons_page::dim_label(choice)
-                    } else {
-                        choice.label()
-                    };
+                    let label = self.mute_label(&decode(target), choice);
                     if ui.radio(*how == choice, label).clicked() {
                         self.set_button_action(
                             key,
@@ -667,11 +845,7 @@ impl MixerCraft {
             }
             Action::SetLevel { target, percent } => {
                 let mut level = *percent;
-                ui.label(if target.starts_with("monitor:") {
-                    "Brightness"
-                } else {
-                    "Volume"
-                });
+                ui.label(self.level_name(&decode(target)));
                 if ui
                     .add(egui::Slider::new(&mut level, 0..=100).suffix(" %"))
                     .changed()
@@ -686,10 +860,10 @@ impl MixerCraft {
                 }
             }
             Action::Solo { target } => {
-                let what = if target.starts_with("monitor:") {
-                    "Dims the other screens. Press again to bring them back."
-                } else {
-                    "Mutes the others of its kind. Press again to bring them back."
+                let what = match self.level_name(&decode(target)) {
+                    "Brightness" => "Dims the other screens. Press again to bring them back.",
+                    "Level" => "Turns the others off. Press again to bring them back.",
+                    _ => "Mutes the others of its kind. Press again to bring them back.",
                 };
                 ui.label(RichText::new(what).small().color(pal.muted));
             }

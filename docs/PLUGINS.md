@@ -59,6 +59,24 @@ A plugin's channel gets the same strip as an app: fader, level meter, mute and S
 a channel, leave it out with `stripStyle(channelId, { meter, solo, button })`, for example `{ solo: false }` or
 `{ button: 'power' }`. See [Choosing what a strip has](PLUGIN_SCREENS.md#choosing-what-a-strip-has).
 
+## Button steps
+
+Each plugin has one entry in a button's list of steps, holding its own actions and then its channels:
+
+| Heading | Lists |
+|---|---|
+| **Mute** | channels whose strip has a mute button |
+| **Solo** | channels that can be soloed and have another to silence |
+| **Set volume** | channels whose strip has a mute button |
+| **Set level** | the other channels, such as a light's brightness or colour temperature |
+
+A button can hold any number of a plugin's actions.
+
+This follows from the channel ids, the `light` tag and `stripStyle`, so it applies to every plugin. A light is
+soloed by its `:bri` channel: the plugin's other lights in the same folder are turned off. Folders made with
+`group()` set which lights count as the same sort, such as rooms with rooms. Use `stripStyle(id, { solo: false })`
+on a channel that stands for every light at once.
+
 ## Sub-menus
 
 In the channel and button lists, each plugin is one row with a menu of its own. Use `group()` to sort channels and
