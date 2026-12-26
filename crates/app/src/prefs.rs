@@ -138,6 +138,9 @@ pub struct MixerPrefs {
     pub buttons: BTreeMap<String, String>,
     /// "<profile id>|<control id>" -> the user's own name for a button.
     pub button_names: BTreeMap<String, String>,
+    /// Profile id -> the control ids of its buttons, in the order the user dragged them into on
+    /// the Buttons page. None stored = the profile's own order.
+    pub button_order: BTreeMap<String, Vec<String>>,
     /// "<profile id>|<control id>" -> the gestures added to that button (`2h` = press twice and hold). Each
     /// gesture's actions are in `buttons` under the key plus `@g2h`.
     pub gestures: BTreeMap<String, Vec<String>>,

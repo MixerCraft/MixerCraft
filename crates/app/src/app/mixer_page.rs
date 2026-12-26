@@ -204,25 +204,7 @@ impl MixerCraft {
                     .collect(),
             });
         }
-        // Anything chosen earlier that isn't running now stays listed, so it can be un-ticked.
-        let missing: Vec<Entry<Target>> = self
-            .engine
-            .target_members_all()
-            .into_iter()
-            .filter(|t| {
-                !sections
-                    .iter()
-                    .any(|s| s.entries.iter().any(|e| e.key == *t))
-            })
-            .map(|t| self.entry_for(&t))
-            .collect();
-        if !missing.is_empty() {
-            sections.push(Section {
-                title: "Not available now".into(),
-                places: None,
-                entries: missing,
-            });
-        }
+        let mut plugins = Vec::new();
         for p in &self.plugins {
             if !p.assignments.is_empty() {
                 let mut ids: Vec<_> = p.assignments.iter().collect();
@@ -237,13 +219,34 @@ impl MixerCraft {
                     })
                     .collect();
                 let places = p.places(ids.iter().map(|(id, a)| (id.as_str(), a.name.as_str())));
-                sections.push(Section {
+                plugins.push(Section {
                     title: p.installed.manifest.name.clone(),
                     entries,
                     places: Some(places),
                 });
             }
         }
+        // Anything chosen earlier that isn't running now stays listed, so it can be un-ticked.
+        let missing: Vec<Entry<Target>> = self
+            .engine
+            .target_members_all()
+            .into_iter()
+            .filter(|t| {
+                !sections
+                    .iter()
+                    .chain(&plugins)
+                    .any(|s| s.entries.iter().any(|e| e.key == *t))
+            })
+            .map(|t| self.entry_for(&t))
+            .collect();
+        if !missing.is_empty() {
+            sections.push(Section {
+                title: "Not available now".into(),
+                places: None,
+                entries: missing,
+            });
+        }
+        sections.extend(plugins);
         sections
     }
 

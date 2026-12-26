@@ -163,7 +163,8 @@ impl MixerCraft {
     }
 
     /// The other things of the same kind as `leaf`: other apps, other devices pointing the same
-    /// way, other monitors, or a plugin's other channels in the same sub-menu.
+    /// way, other monitors, or a plugin's other channels in the same sub-menu. For a light they are
+    /// the plugin's other lights of the same sort (lights with lights, rooms with rooms).
     fn peers(&self, leaf: &Target) -> Vec<Target> {
         match leaf {
             Target::Session(_) => self
@@ -204,13 +205,12 @@ impl MixerCraft {
                 let Some(own) = ids.iter().position(|id| *id == assignment_id) else {
                     return Vec::new();
                 };
+                let light = p.is_light_channel(assignment_id);
+                let wanted = solo_level(&places[own].path, light);
                 ids.iter()
                     .zip(&places)
-                    // A light's colour knobs have no switch of their own, so only its
-                    // brightness channel stands for it.
                     .filter(|(id, place)| {
-                        place.path == places[own].path
-                            && (!p.is_light_channel(id) || id.ends_with(":bri"))
+                        solo_level(&place.path, light) == wanted && (!light || p.can_solo(id))
                     })
                     .map(|(id, _)| Target::Plugin {
                         plugin_id: plugin_id.clone(),
@@ -221,4 +221,10 @@ impl MixerCraft {
             _ => Vec::new(),
         }
     }
+}
+
+/// The part of a channel's sub-menu path that its neighbours in a solo share. A light has a menu of
+/// its own, so its neighbours are one level up.
+pub(super) fn solo_level(path: &[String], light: bool) -> &[String] {
+    &path[..path.len() - usize::from(light && !path.is_empty())]
 }

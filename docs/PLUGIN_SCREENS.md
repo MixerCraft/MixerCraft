@@ -67,7 +67,7 @@ The light along the top of a strip and the Solo button work as on the Mixer page
 [sub-menu](#sub-menus) group through their usual `mutePressed` event, and unmutes them afterwards. Your plugin needs
 no code for it beyond reporting `muted` correctly.
 
-A [light's](PLUGINS.md#lights) `:bri` channel is drawn as a light: no meter or Solo, a knob for each of its `:tmp`,
+A [light's](PLUGINS.md#lights) `:bri` channel is drawn as a light: no meter or Solo on its strip, a knob for each of its `:tmp`,
 `:hue` and `:sat` channels, and a bulb in place of mute. Nothing else is needed.
 
 ### Choosing what a strip has

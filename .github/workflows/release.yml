@@ -95,3 +95,11 @@ jobs:
           gh release create "v$VERSION" \
             "MixerCraft-$VERSION-windows-x64.zip" SHA256SUMS.txt \
             --title "MixerCraft $VERSION" --target "$(git rev-parse HEAD)" "${flags[@]}"
+
+  announce:
+    name: Announce on Discord
+    needs: build
+    uses: ./.github/workflows/announce.yml
+    with:
+      version: ${{ inputs.version }}
+    secrets: inherit
