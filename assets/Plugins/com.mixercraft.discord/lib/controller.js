@@ -233,6 +233,12 @@ class Controller {
         this.faders.outputVolume.volume = level;
         void this.rpc?.setVoiceSettings({ output: { volume: level * 200 } }).catch(console.error);
       });
+    // Discord sends no sound levels, so no meters. No Solo on these two either: hearing only your
+    // microphone would deafen you.
+    if (typeof this.mixercraft?.stripStyle === "function") {
+      this.mixercraft.stripStyle("inputVolume", { meter: false, solo: false });
+      this.mixercraft.stripStyle("outputVolume", { meter: false, solo: false });
+    }
   }
 
   async toggleMute() {
@@ -400,6 +406,9 @@ class Controller {
         .on("mutePressed", () => void this.togglePersonMute(id).catch(console.error));
       p = { assignment, name, volume, mute };
       this.people.set(id, p);
+      if (typeof this.mixercraft?.stripStyle === "function") {
+        this.mixercraft.stripStyle("user:" + id, { meter: false });
+      }
       // Older versions of MixerCraft, and MIDI Mixer, list everything together.
       if (typeof this.mixercraft?.group === "function") {
         this.mixercraft.group("user:" + id, ["People in voice"], name);

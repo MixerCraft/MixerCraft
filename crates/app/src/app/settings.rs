@@ -12,7 +12,7 @@ impl MixerCraft {
                 (SettingsTab::General, "General"),
                 (SettingsTab::Soundboard, "Soundboard"),
                 (SettingsTab::Logging, "Logs"),
-                (SettingsTab::Diagnostics, "Diagnostics"),
+                (SettingsTab::Diagnostics, "Troubleshooting"),
             ] {
                 if ui
                     .add(egui::Button::selectable(self.settings_tab == tab, label))
@@ -160,7 +160,7 @@ impl MixerCraft {
         });
 
         card(ui, pal, "Folders", |ui| {
-            ui.label(RichText::new("Everything MixerCraft stores is beside the program, so the install is portable.").small().color(pal.muted));
+            ui.label(RichText::new("Everything MixerCraft saves is kept in its own folder, so you can move that folder, even to another computer.").small().color(pal.muted));
             let rows = [
                 ("Settings", self.paths.settings.clone()),
                 ("Profiles", self.paths.profiles.clone()),
@@ -246,16 +246,17 @@ impl MixerCraft {
         note(
             ui,
             pal,
-            "The colours of the channel strips. Pick a colour, or type a hex code or red, green and blue numbers. On a controller with scribble strips (below) the assigned and muted colours are sent to its displays.",
+            "The colours of the channel strips. Pick a colour, or type a hex code or red, green and blue numbers. A channel's top light is black while it has nothing running, or while something else is soloed. Scribble strips (below) have their own colour for each channel.",
         );
         egui::Grid::new("strip_colours")
             .num_columns(2)
             .spacing([12.0, 6.0])
             .show(ui, |ui| {
                 for (label, value) in [
-                    ("Channel with something assigned", &mut c.assigned),
+                    ("Active Channel", &mut c.assigned),
                     ("Muted channel", &mut c.muted),
                     ("Locked channel", &mut c.locked),
+                    ("Soloed channel", &mut c.solo),
                 ] {
                     ui.label(label);
                     crate::colour::rgb_edit(ui, label, value);
@@ -316,6 +317,9 @@ impl MixerCraft {
             );
             crate::widgets::toggle(ui, &mut c.show_volume, "Show the volume on the second line");
         });
+        if c.enabled && c.colours {
+            self.strip_colour_choices(ui, pal, usize::from(c.strips));
+        }
         ui.horizontal(|ui| {
             if ui
                 .add_enabled(stored, egui::Button::new("Use the detected settings"))
@@ -335,6 +339,52 @@ impl MixerCraft {
                 p.mixer.scribble.insert(id, c);
             });
         }
+    }
+
+    /// The colour of each channel's scribble strip, from the few the displays can show.
+    fn strip_colour_choices(&mut self, ui: &mut egui::Ui, pal: &Palette, strips: usize) {
+        use mixercraft_core::scribble::COLOURS;
+        const FOLLOW: &str = "Same as Active Channel";
+        ui.add_space(4.0);
+        note(
+            ui,
+            pal,
+            "The colour of each channel's strip. It stays the same whatever the channel is doing.",
+        );
+        let count = self.engine.profile().groups.len().min(strips);
+        egui::Grid::new("scribble_colours")
+            .num_columns(2)
+            .spacing([12.0, 6.0])
+            .show(ui, |ui| {
+                for g in 0..count {
+                    let key = self.group_key(g);
+                    let before = self.store.get().mixer.strip_colours.get(&key).copied();
+                    let mut chosen = before;
+                    ui.label(format!("{}. {}", g + 1, self.label_of(g)));
+                    let name = chosen
+                        .and_then(|n| COLOURS.get(usize::from(n).wrapping_sub(1)))
+                        .map_or(FOLLOW, |c| c.0);
+                    egui::ComboBox::from_id_salt(("scribble_colour", g))
+                        .icon(crate::widgets::chevron)
+                        .selected_text(name)
+                        .show_ui(ui, |ui| {
+                            ui.selectable_value(&mut chosen, None, FOLLOW);
+                            for (number, (name, _)) in (1..).zip(COLOURS) {
+                                ui.selectable_value(&mut chosen, Some(number), name);
+                            }
+                        });
+                    ui.end_row();
+                    if chosen != before {
+                        self.store.update(|p| {
+                            match chosen {
+                                Some(n) => p.mixer.strip_colours.insert(key, n),
+                                None => p.mixer.strip_colours.remove(&key),
+                            };
+                        });
+                        self.scribble.invalidate();
+                    }
+                }
+            });
     }
 
     /// The Logs tab.
@@ -380,7 +430,7 @@ impl MixerCraft {
                 RichText::new(
                     "Written to Logs\\MixerCraft-MIDI.log: each message your controller sends, what \
                      MixerCraft matched it to, and each light update it sends back. Switched off by \
-                     default because a moving fader writes a lot. (The live list under Diagnostics shows \
+                     default because a moving fader writes a lot. (The live list under Troubleshooting shows \
                      the same thing on screen without writing a file.)",
                 )
                 .small()
@@ -617,7 +667,7 @@ impl MixerCraft {
         if diag::safe_mode() {
             ui.label(
                 RichText::new(
-                    "Safe mode is on (MIXERCRAFT_SAFE): mock audio, no MIDI, no plugins.",
+                    "Safe mode is on: MixerCraft is using pretend audio, with no controller and no plugins.",
                 )
                 .color(pal.warn),
             );
@@ -637,7 +687,7 @@ impl MixerCraft {
             });
         };
         state_line(ui, "MIDI input:", &self.midi_in_state.clone());
-        state_line(ui, "MIDI output (LEDs):", &self.midi_out_state.clone());
+        state_line(ui, "MIDI output (lights):", &self.midi_out_state.clone());
         let list = |v: &[String]| {
             if v.is_empty() {
                 "none".to_string()
@@ -646,21 +696,21 @@ impl MixerCraft {
             }
         };
         ui.label(
-            RichText::new(format!("Input ports seen: {}", list(&self.in_ports)))
+            RichText::new(format!("Inputs found: {}", list(&self.in_ports)))
                 .small()
                 .color(pal.muted),
         );
         ui.label(
-            RichText::new(format!("Output ports seen: {}", list(&self.out_ports)))
+            RichText::new(format!("Outputs found: {}", list(&self.out_ports)))
                 .small()
                 .color(pal.muted),
         );
         if self.scan_error.is_some() {
-            ui.label(RichText::new("Couldn't list the MIDI ports").color(pal.bad));
+            ui.label(RichText::new("Couldn't get the list of MIDI devices").color(pal.bad));
         }
         ui.add_space(2.0);
         ui.horizontal(|ui| {
-            ui.label(RichText::new("What Windows reports").strong());
+            ui.label(RichText::new("What Windows can see").strong());
             if ui.button("Re-check").clicked() {
                 *self.probe.lock().expect("probe lock") = None;
                 diag::probe_midi_async(self.probe.clone());
@@ -685,28 +735,28 @@ impl MixerCraft {
                 };
                 ui.label(
                     RichText::new(format!(
-                        "Classic MIDI API (WinMM) inputs: {}",
+                        "Inputs (the usual Windows way): {}",
                         join(&p.winmm_inputs)
                     ))
                     .small(),
                 );
                 ui.label(
                     RichText::new(format!(
-                        "Classic MIDI API (WinMM) outputs: {}",
+                        "Outputs (the usual Windows way): {}",
                         join(&p.winmm_outputs)
                     ))
                     .small(),
                 );
                 ui.label(
                     RichText::new(format!(
-                        "Newer MIDI API (WinRT) inputs: {}",
+                        "Inputs (the newer Windows way): {}",
                         rt(&p.winrt_inputs)
                     ))
                     .small(),
                 );
                 ui.label(
                     RichText::new(format!(
-                        "Newer MIDI API (WinRT) outputs: {}",
+                        "Outputs (the newer Windows way): {}",
                         rt(&p.winrt_outputs)
                     ))
                     .small(),
@@ -734,7 +784,7 @@ impl MixerCraft {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.label(format!(
-                "MIDI messages: {} mapped, {} unmapped",
+                "Signals received: {} this profile uses, {} it doesn't",
                 self.mapped_count, self.unmapped_count
             ));
             if ui.button("Clear").clicked() {
@@ -745,7 +795,7 @@ impl MixerCraft {
         });
         if self.unmapped_count > 0 && self.mapped_count == 0 {
             ui.label(
-                RichText::new("Messages arrive but none match this profile. The device is probably sending different CC / note numbers than the profile expects (for example the X-Touch Mini's Standard and Mackie Control modes differ). Check the device's mode, or use Learn on Profiles › Controls.")
+                RichText::new("Your controller is sending signals, but this profile doesn't recognise any of them. The controller is probably set up differently from what the profile expects (for example the X-Touch Mini's Standard and Mackie Control modes differ). Check the controller's mode, or use Detect on Profiles › Controls.")
                     .small()
                     .color(pal.warn),
             );

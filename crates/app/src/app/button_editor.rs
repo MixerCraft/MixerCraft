@@ -186,13 +186,13 @@ impl MixerCraft {
         let before = (g.hold_ms, g.press_gap_ms);
         let (mut hold, mut gap) = before;
         ui.horizontal(|ui| {
-            ui.label("A hold counts after");
+            ui.label("Holding counts after");
             ui.add(
                 egui::DragValue::new(&mut hold)
                     .range(100..=3000)
                     .suffix(" ms"),
             );
-            ui.label("  Presses count together when within");
+            ui.label("  Double presses must be within");
             ui.add(
                 egui::DragValue::new(&mut gap)
                     .range(80..=1500)
@@ -279,7 +279,7 @@ impl MixerCraft {
                 dot(self.summary(base).is_some())
             );
             if crate::widgets::pill(ui, selected.is_none(), &plain)
-                .on_hover_text("On its own it acts the moment you press. With other gestures added, it waits to see that you pressed only once.")
+                .on_hover_text("On its own it acts the moment you press. If you add other ways to press, it waits to see that you pressed only once.")
                 .clicked()
             {
                 selected = None;
@@ -294,7 +294,7 @@ impl MixerCraft {
                     self.button_editor.choosing = None;
                 }
             }
-            ui.menu_button("+ Add gesture", |ui| {
+            ui.menu_button("+ Add another way to press", |ui| {
                 for (presses, hold) in
                     [(2, false), (3, false), (4, false), (1, true), (2, true), (3, true)]
                 {
@@ -306,7 +306,7 @@ impl MixerCraft {
                 }
             });
             if let Some(g) = selected
-                && ui.button("Remove this gesture").clicked()
+                && ui.button("Remove this way of pressing").clicked()
             {
                 remove = Some(g);
             }
@@ -649,7 +649,12 @@ impl MixerCraft {
         match action {
             Action::Mute { target, how } => {
                 for choice in MuteHow::ALL {
-                    if ui.radio(*how == choice, choice.label()).clicked() {
+                    let label = if target.starts_with("monitor:") {
+                        super::buttons_page::dim_label(choice)
+                    } else {
+                        choice.label()
+                    };
+                    if ui.radio(*how == choice, label).clicked() {
                         self.set_button_action(
                             key,
                             &Action::Mute {
@@ -680,12 +685,13 @@ impl MixerCraft {
                     );
                 }
             }
-            Action::Solo { .. } => {
-                ui.label(
-                    RichText::new("Mutes the others of its kind. Press again to bring them back.")
-                        .small()
-                        .color(pal.muted),
-                );
+            Action::Solo { target } => {
+                let what = if target.starts_with("monitor:") {
+                    "Dims the other screens. Press again to bring them back."
+                } else {
+                    "Mutes the others of its kind. Press again to bring them back."
+                };
+                ui.label(RichText::new(what).small().color(pal.muted));
             }
             Action::ShowWindow(_) => {
                 ui.label(

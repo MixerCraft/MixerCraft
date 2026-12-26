@@ -15,7 +15,7 @@ Discord application once and give its ID and secret to the plugin. It takes abou
 4. Under **Redirects**, click **Add Redirect**, enter `http://localhost/` and click **Save Changes**.
 5. Copy the **Client ID** into this plugin's **Client ID** setting.
 6. Click **Reset Secret**, confirm, and paste the new secret into the **Client Secret** setting straight away. Discord shows it only once; if you lose it, reset it again.
-7. Keep Discord running and click **Activate** (or **Reconnect** if the plugin is already on).
+7. Keep Discord running and click **Turn on** (or **Reconnect** if the plugin is already on).
 8. Discord asks you to authorize the application. Click **Authorize**. This is remembered, so you only do it once.
 
 The **Status** line shows what is happening, from *Waiting for you to authorise in Discord...* to *Connected*.

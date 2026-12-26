@@ -243,13 +243,14 @@ impl MixerCraft {
             return;
         }
         self.scribble_at = Instant::now();
-        let cols = self.store.get().mixer.colours.clone();
+        let mixer = &self.store.get().mixer;
+        let (active_colour, chosen) = (mixer.colours.assigned, mixer.strip_colours.clone());
         let groups = self.engine.profile().groups.len().min(8);
         let strips: Vec<StripView> = (0..groups)
             .map(|g| {
                 let (mut volume, mut muted, _, _) = self.engine.view(g);
-                // A light that is off is not "muted": show it at nothing instead.
-                if muted && self.is_light(g) {
+                // A light or screen that is off is not "muted": show it at nothing instead.
+                if muted && (self.is_light(g) || self.is_monitor(g)) {
                     (volume, muted) = (0.0, false);
                 }
                 StripView {
@@ -257,7 +258,11 @@ impl MixerCraft {
                     assigned: *self.engine.target(g) != Target::Unassigned,
                     muted,
                     volume,
-                    colour: if muted { cols.muted } else { cols.assigned },
+                    // Each strip keeps its own colour, whatever the channel is doing.
+                    colour: chosen
+                        .get(&self.group_key(g))
+                        .and_then(|n| mixercraft_core::scribble::colour(*n))
+                        .unwrap_or(active_colour),
                 }
             })
             .collect();
@@ -291,6 +296,7 @@ impl MixerCraft {
             self.watch_assigned_inputs();
             if let Ok(s) = self.audio.sessions() {
                 self.sessions = s;
+                self.apps_read = true;
             }
             if let Ok(p) = self.audio.device_peaks() {
                 self.device_peaks = p.into_iter().collect();

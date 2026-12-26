@@ -47,10 +47,10 @@ impl MixerCraft {
                 true,
             ),
             Target::Focus => e(
-                "Focus".into(),
+                "App in use".into(),
                 self.focused
                     .clone()
-                    .unwrap_or_else(|| "follows the focused window".into()),
+                    .unwrap_or_else(|| "whichever app you are using".into()),
                 IconKind::Focus,
                 None,
                 true,
@@ -160,7 +160,7 @@ impl MixerCraft {
         let mut virtual_cables = device_entries(Flow::Output, true);
         virtual_cables.extend(device_entries(Flow::Input, true));
         let mut sections = vec![Section {
-            title: "Follow desktop".into(),
+            title: "Changes with what you do".into(),
             places: None,
             entries: vec![
                 self.entry_for(&Target::Focus),
@@ -183,12 +183,12 @@ impl MixerCraft {
                 .collect(),
         });
         sections.push(Section {
-            title: "Inputs".into(),
+            title: "Microphones and other inputs".into(),
             places: None,
             entries: device_entries(Flow::Input, false),
         });
         sections.push(Section {
-            title: "Outputs".into(),
+            title: "Speakers and headphones".into(),
             places: None,
             entries: device_entries(Flow::Output, false),
         });
@@ -350,7 +350,7 @@ impl MixerCraft {
         };
         match &self.midi_in_state {
             ConnState::Open(_) => match &self.midi_out_state {
-                ConnState::Failed(n, _) => Some((format!("Couldn't open the MIDI output “{n}”"), "Buttons and knobs will work, but the LEDs won't light. Another program may be using the output.".into())),
+                ConnState::Failed(n, _) => Some((format!("Couldn't open the MIDI output “{n}”"), "Buttons and knobs will work, but its lights won't come on. Another program may be using the output.".into())),
                 _ => None,
             },
             ConnState::NoDevice(_) if self.store.get().general.without_midi => None,
@@ -404,7 +404,10 @@ impl MixerCraft {
             ui.add_space(10.0);
             let mut pickup = self.engine.pickup;
             if ui
-                .checkbox(&mut pickup, "Pickup (avoid volume jumps)")
+                .checkbox(&mut pickup, "Avoid volume jumps")
+                .on_hover_text(
+                    "A fader does nothing until you move it to where the volume already is",
+                )
                 .changed()
             {
                 self.engine.pickup = pickup;
@@ -485,7 +488,7 @@ impl MixerCraft {
                 min: 0.05,
                 default: Some(1.0),
                 tint: pal.accent,
-                hover: "Gain: drag, scroll, or double-click to reset",
+                hover: "Gain: how loud this channel is with its fader at the top. Drag, scroll, or double-click to reset",
             };
             if let Some(v) = channel::knob(ui, ui.make_persistent_id(("gain", g)), gain, look, &pal)
             {
@@ -537,11 +540,26 @@ impl MixerCraft {
             .unwrap_or_default();
         let cols = self.store.get().mixer.colours.clone();
         let rgb = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
-        let (assigned_col, muted_col, locked_col) =
-            (rgb(cols.assigned), rgb(cols.muted), rgb(cols.locked));
-        // A light's strip: no meter or gain, its own knobs, and "muted" means off.
+        let (active_col, muted_col, locked_col, solo_col) = (
+            rgb(cols.assigned),
+            rgb(cols.muted),
+            rgb(cols.locked),
+            rgb(cols.solo),
+        );
+        // A light's strip: no meter or gain, its own knobs, and "muted" means off. A monitor's
+        // has no meter or gain either, and "muted" means dimmed.
         let light = self.is_light(g);
-        let muted_look = muted && !light;
+        let monitor = !light && self.is_monitor(g);
+        // A plugin says what its channels have; a light's and a monitor's are fixed.
+        let style = self.strip_style(g);
+        let sound = style.button == StripButton::Mute && !light;
+        let meter = style.meter && !light;
+        let solo = style.solo && !light && !monitor;
+        let soloed = solo && self.is_soloed(g);
+        let can_solo = solo && !self.present_leaves(g).is_empty();
+        // Quiet only because something else is soloed: shown as dark, not as muted.
+        let soloed_out = muted && self.is_silenced_by_solo(g);
+        let muted_look = muted && sound && active && !soloed_out;
         let border = if assigned && muted_look {
             muted_col
         } else if locked {
@@ -619,7 +637,7 @@ impl MixerCraft {
                     ui.add_space(8.0);
 
                     // Fader, left/right level meters and readout, centred in the card.
-                    let total = if light {
+                    let total = if !meter {
                         channel::FADER_W
                     } else {
                         channel::FADER_W + 8.0 + channel::METER_W
@@ -641,7 +659,7 @@ impl MixerCraft {
                                 volume: v,
                             });
                         }
-                        if !light {
+                        if meter {
                             channel::stereo_meter(
                                 ui,
                                 ui.make_persistent_id(("meter", g)),
@@ -652,13 +670,15 @@ impl MixerCraft {
                         }
                     });
                     ui.add_space(4.0);
-                    let readout = if light && muted {
+                    let readout = if monitor && muted {
+                        "Dimmed".to_string()
+                    } else if !sound && muted {
                         "Off".to_string()
                     } else {
                         format!("{:.0}%", volume * 100.0)
                     };
                     ui.label(RichText::new(readout).strong().color(
-                        if assigned && !(light && muted) {
+                        if assigned && !(!sound && muted) {
                             pal.text
                         } else {
                             pal.faint
@@ -668,27 +688,40 @@ impl MixerCraft {
 
                     if light {
                         self.light_knobs(ui, g);
+                    } else if monitor {
+                        // The room a gain knob takes, so the buttons line up across channels.
+                        ui.add_space(58.0);
                     } else {
                         self.gain_knob(ui, g, gain);
                     }
                     ui.add_space(4.0);
 
-                    // Mute | lock | settings.
+                    // Mute | solo | lock | settings. Not every channel has something to solo.
                     let btn = egui::vec2(24.0, 26.0);
-                    let total = btn.x * 3.0 + 3.0 * 2.0;
+                    let count = if solo { 4.0 } else { 3.0 };
+                    let total = btn.x * count + 3.0 * (count - 1.0);
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 3.0;
                         ui.add_space(((STRIP_W - total) / 2.0).max(0.0));
-                        let kind = if light {
-                            channel::MuteKind::Light(assigned_col)
+                        let kind = if light || style.button == StripButton::Power {
+                            channel::MuteKind::Light(active_col)
+                        } else if style.button == StripButton::Screen {
+                            channel::MuteKind::Screen(active_col)
                         } else {
                             channel::MuteKind::Sound
                         };
-                        if channel::mute_button(ui, muted, assigned, kind, btn, &pal) {
+                        let usable = assigned && (!monitor || active);
+                        if channel::mute_button(ui, muted, usable, kind, btn, &pal) {
                             cmds.push(Command::ToggleMute {
                                 group: g,
                                 target: target.clone(),
                             });
+                        }
+                        if solo
+                            && channel::solo_button(ui, soloed, can_solo, btn, solo_col, &pal)
+                            && let Err(e) = self.toggle_channel_solo(g)
+                        {
+                            self.notify(e);
                         }
                         if channel::lock_button(ui, locked, btn, locked_col, &pal) {
                             self.set_locked(g, !locked);
@@ -704,32 +737,21 @@ impl MixerCraft {
                     });
                 });
             });
-        // A light along the top of the card: on when the channel has something, bright while it plays.
+        // A light along the top of the card: the channel's state, and dark when there is none.
         {
-            let r = card.response.rect;
-            let bar = Rect::from_min_max(
-                Pos2::new(r.left() + 18.0, r.top() + 1.0),
-                Pos2::new(r.right() - 18.0, r.top() + 4.0),
-            );
-            let colour = if !assigned {
-                pal.divider
+            // Black: nothing assigned, not running, switched off, or something else is soloed.
+            let state = if !assigned || !active {
+                None
+            } else if soloed {
+                Some(solo_col)
             } else if muted_look {
-                muted_col
-            } else if light && muted {
-                pal.divider
-            } else if active {
-                assigned_col
+                Some(muted_col)
+            } else if muted {
+                None
             } else {
-                assigned_col.gamma_multiply(0.6)
+                Some(active_col)
             };
-            ui.painter().rect_filled(bar, 2.0, colour);
-            if assigned && (muted_look || (active && !muted)) {
-                ui.painter().rect_filled(
-                    bar.expand2(egui::vec2(0.0, 3.0)),
-                    4.0,
-                    colour.gamma_multiply(0.14),
-                );
-            }
+            channel::state_light(ui, card.response.rect, state);
         }
         let inner_h = card.response.rect.height() - STRIP_MARGIN * 2.0 - 2.0;
         if inner_h > min_h + 0.5 {

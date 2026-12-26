@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.8.0
+
+* **Solo** button on every sound channel: hear only that one, press again to bring the others back. It lights up while
+  it is on.
+* The light at the top of a channel is dark unless the channel is in use: it has nothing assigned, its app is closed,
+  it is switched off, or another channel is soloed. **Active Channel** and **Soloed channel** colours are under
+  **Settings › General › Mixer colours**.
+* Each scribble strip can have its own colour.
+* A closed app's channel keeps its volume and mute, can still be changed, and applies them when the app comes back.
+* Plugins can choose what their channels' strips have: level meter, Solo, and a mute, power or dim button. A plugin's
+  own strips gain Solo and the same light along the top as the Mixer page. Discord plugin 1.2.0 uses this so that Solo
+  can't deafen you. Plugin authors: see `stripStyle` in the plugin guides.
+* Monitor channels have a flat dim button, and no level meter or gain.
+* Plainer wording throughout, for example **Avoid volume jumps**, **App in use**, **Troubleshooting**, **Detect** and
+  clearer names for the fader curves.
+
 ## 0.7.0
 
 * **Monitor brightness** on a fader, knob or button, for monitors that support DDC/CI.

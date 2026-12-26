@@ -769,7 +769,7 @@ fn one_button_can_do_several_things_in_order() {
     assert!(
         !offered
             .iter()
-            .any(|t| t == "Media and system" || t == "Output devices" || t == "Input devices"),
+            .any(|t| t == "Media and system" || t == "Switch speakers" || t == "Switch microphone"),
         "{offered:?}"
     );
     let all: Vec<String> = app
@@ -778,7 +778,7 @@ fn one_button_can_do_several_things_in_order() {
         .map(|s| s.title)
         .collect();
     assert!(
-        all.iter().any(|t| t == "Output devices") && all.iter().any(|t| t == "Input devices"),
+        all.iter().any(|t| t == "Switch speakers") && all.iter().any(|t| t == "Switch microphone"),
         "{all:?}"
     );
     // It counts as set up while any row is.
@@ -1687,6 +1687,33 @@ fn a_light_channel_has_knobs_in_place_of_gain() {
 }
 
 #[test]
+fn a_plugin_channel_has_the_strip_parts_its_plugin_chose() {
+    use mixercraft_plugin_host::protocol::{StripButton, StripStyle};
+    let (mut app, root) = app("strip-style");
+    let id = "com.mixercraft.discord";
+    let plugin = app.plugin_mut(id).expect("shipped");
+    plugin.strips.insert(
+        "switch".into(),
+        StripStyle::default().with(&serde_json::json!({ "button": "power" })),
+    );
+    let target = |channel: &str| Target::Plugin {
+        plugin_id: id.into(),
+        assignment_id: channel.into(),
+    };
+    app.engine.set_target(0, target("switch"));
+    let style = app.strip_style(0);
+    assert!(!style.meter && !style.solo && style.button == StripButton::Power);
+    // Shared with a sound channel, it has a level and Solo again, and a mute button.
+    app.engine.set_target(
+        0,
+        Target::from_list(vec![target("switch"), target("inputVolume")]),
+    );
+    assert_eq!(app.strip_style(0), StripStyle::default());
+    frames(&mut app, &egui::Context::default(), 2);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
 fn a_missing_controller_can_be_waved_away_but_a_busy_one_cannot() {
     let (mut app, _root) = app("without-midi");
     let ctx = egui::Context::default();
@@ -2015,5 +2042,104 @@ fn every_new_step_and_the_about_panel_draw() {
     app.about_open = true;
     frames(&mut app, &ctx, 3);
     assert!(app.about_open, "it stays open until it is closed");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// Swap in a different pretend audio system and let the app read it.
+fn hear(app: &mut MixerCraft, ctx: &egui::Context, audio: MockBackend) {
+    app.audio = Box::new(audio);
+    app.last_audio = Instant::now() - Duration::from_secs(1);
+    frames(app, ctx, 2);
+}
+
+fn session(app: &mut MixerCraft, id: &str) -> (f32, bool) {
+    let all = app.audio.sessions().unwrap();
+    let s = all.iter().find(|s| s.id == id).unwrap();
+    (s.volume, s.muted)
+}
+
+#[test]
+fn a_closed_app_can_be_adjusted_and_gets_the_settings_when_it_starts() {
+    let (mut app, root) = app("closed-app");
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, 2);
+    let target = Target::Session("discord.exe".into());
+    app.engine.set_target(0, target.clone());
+    hear(&mut app, &ctx, MockBackend::without("discord.exe"));
+    assert!(!app.engine.is_active(0));
+    app.apply(Command::SetVolume {
+        group: 0,
+        target: target.clone(),
+        volume: 0.3,
+    });
+    app.apply(Command::ToggleMute { group: 0, target });
+    frames(&mut app, &ctx, 3);
+    let (volume, muted, ..) = app.engine.view(0);
+    assert!((volume - 0.3).abs() < 0.01 && muted, "{volume} {muted}");
+    assert!(app.last_error.is_none(), "a closed app is not an error");
+    // It starts, loud and unmuted, and is brought into line.
+    hear(&mut app, &ctx, MockBackend::default());
+    let (volume, muted) = session(&mut app, "discord.exe");
+    assert!((volume - 0.3).abs() < 0.01 && muted, "{volume} {muted}");
+    // Closing it again leaves the channel showing how it was.
+    hear(&mut app, &ctx, MockBackend::without("discord.exe"));
+    let (volume, muted, ..) = app.engine.view(0);
+    assert!((volume - 0.3).abs() < 0.01 && muted, "{volume} {muted}");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn an_app_already_running_is_left_as_it_is() {
+    let (mut app, root) = app("running-app");
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, 2);
+    app.engine
+        .set_target(0, Target::Session("discord.exe".into()));
+    app.hold(0, |h| h.position = 0.1);
+    frames(&mut app, &ctx, 2);
+    assert_eq!(session(&mut app, "discord.exe"), (1.0, false));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_channel_can_be_soloed_from_its_strip() {
+    let (mut app, root) = app("strip-solo");
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, 2);
+    app.engine
+        .set_target(0, Target::Session("spotify.exe".into()));
+    app.engine
+        .set_target(1, Target::Session("discord.exe".into()));
+    hear(&mut app, &ctx, MockBackend::without("chrome.exe"));
+    app.toggle_channel_solo(0).unwrap();
+    frames(&mut app, &ctx, 2);
+    assert!(app.is_soloed(0) && !app.is_soloed(1));
+    assert!(app.is_silenced_by_solo(1) && session(&mut app, "discord.exe").1);
+    // An app that starts now is quiet too.
+    app.audio = Box::new(MockBackend::default());
+    app.sessions = app.audio.sessions().unwrap();
+    app.mute_new_apps_during_solo();
+    assert!(session(&mut app, "chrome.exe").1);
+    app.toggle_channel_solo(0).unwrap();
+    assert!(!app.is_soloed(0) && !session(&mut app, "chrome.exe").1);
+    // What the solo muted was never remembered as the user's choice.
+    assert!(!app.held(1).is_some_and(|h| h.muted));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_monitor_channel_has_no_gain_and_is_dimmed_rather_than_muted() {
+    let (mut app, root) = app("monitor-strip");
+    let ctx = egui::Context::default();
+    wait_for_monitors(&mut app, &ctx);
+    app.engine.set_target(0, Target::Monitor("display1".into()));
+    frames(&mut app, &ctx, 2);
+    assert!(app.is_monitor(0));
+    assert_eq!(app.knob_value(0, KnobRole::Gain), None);
+    let step = Action::Mute {
+        target: "monitor:display1".into(),
+        how: MuteHow::Toggle,
+    };
+    assert!(app.action_entry(&step).label.starts_with("Dim / restore"));
     let _ = std::fs::remove_dir_all(root);
 }

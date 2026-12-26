@@ -57,6 +57,58 @@ pub enum IndicatorKind {
     Meter,
 }
 
+/// What a channel's on/off button does, which decides how it is drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum StripButton {
+    /// Sound: a speaker that lights while muted.
+    #[default]
+    Mute,
+    /// Something that is switched on and off: a bulb, lit while on.
+    Power,
+    /// A screen that is dimmed and restored.
+    Screen,
+}
+
+/// The parts a mixer strip has for one of a plugin's channels (MixerCraft extension).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StripStyle {
+    pub meter: bool,
+    pub solo: bool,
+    pub button: StripButton,
+}
+
+impl Default for StripStyle {
+    /// A sound channel: level meter, Solo and mute.
+    fn default() -> Self {
+        Self {
+            meter: true,
+            solo: true,
+            button: StripButton::Mute,
+        }
+    }
+}
+
+impl StripStyle {
+    /// Change what `options` names (`meter`, `solo`, `button`), leaving the rest. Choosing a button
+    /// other than mute drops the meter and Solo unless they are asked for.
+    pub fn with(mut self, options: &Value) -> Self {
+        if let Some(button) = options.get("button").and_then(Value::as_str) {
+            self.button = match button {
+                "power" => StripButton::Power,
+                "screen" => StripButton::Screen,
+                _ => StripButton::Mute,
+            };
+            if self.button != StripButton::Mute {
+                (self.meter, self.solo) = (false, false);
+            }
+        }
+        let flag = |key: &str| options.get(key).and_then(Value::as_bool);
+        self.meter = flag("meter").unwrap_or(self.meter);
+        self.solo = flag("solo").unwrap_or(self.solo);
+        self
+    }
+}
+
 /// Something a plugin did, in terms the app understands.
 #[derive(Debug, Clone, PartialEq)]
 pub enum PluginEvent {
@@ -86,6 +138,11 @@ pub enum PluginEvent {
         id: String,
         path: Vec<String>,
         label: Option<String>,
+    },
+    /// MixerCraft extension: what the mixer strip of an assignment shows.
+    StripStyle {
+        id: String,
+        style: StripStyle,
     },
     /// MixerCraft extension: this button takes a number, typed where the button is set up.
     ButtonAmount {
@@ -239,6 +296,12 @@ pub fn parse_line(line: &str) -> Result<Incoming, ProtocolError> {
                 label: o.and_then(|o| o.get("label")).and_then(short),
             }
         }
+        "plugin-setStripStyle" => PluginEvent::StripStyle {
+            id: s(0).ok_or(ProtocolError::Shape)?,
+            style: args
+                .get(1)
+                .map_or_else(StripStyle::default, |o| StripStyle::default().with(o)),
+        },
         "plugin-setButtonAmount" => {
             let id = s(0).ok_or(ProtocolError::Shape)?;
             let o = args.get(1);
@@ -403,6 +466,24 @@ impl ToPlugin {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_plugin_can_choose_what_a_strip_has() {
+        let style = |options: &str| match parse_line(&format!(
+            r#"["plugin-setStripStyle",null,["mic",{options}]]"#
+        ))
+        .unwrap()
+        {
+            Incoming::Event(PluginEvent::StripStyle { style, .. }) => style,
+            other => panic!("{other:?}"),
+        };
+        assert_eq!(style("{}"), StripStyle::default());
+        let quiet = style(r#"{"solo":false}"#);
+        assert!(quiet.meter && !quiet.solo && quiet.button == StripButton::Mute);
+        let power = style(r#"{"button":"power"}"#);
+        assert!(!power.meter && !power.solo && power.button == StripButton::Power);
+        assert!(style(r#"{"button":"screen","meter":true}"#).meter);
+    }
 
     #[test]
     fn parses_assignment_creation_and_indicators() {

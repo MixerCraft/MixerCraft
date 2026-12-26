@@ -138,8 +138,15 @@ impl MixerCraft {
         if let Some(id) = first(profile, &group.volume, true) {
             tabs.push(("Fader".to_string(), id.clone(), true));
         }
+        let switch = if self.is_monitor(g) {
+            "Dim button"
+        } else if self.is_light(g) {
+            "On/off button"
+        } else {
+            "Mute button"
+        };
         for (label, ids) in [
-            ("Mute button", &group.mute),
+            (switch, &group.mute),
             ("Assign button", &group.assign),
             ("Run button", &group.run),
         ] {
@@ -252,6 +259,15 @@ impl MixerCraft {
         let mut win = self.config_win.take().expect("checked above");
         let mut learn = self.cfg_learn;
         let live = self.live_view(&win);
+        // Lights and monitors have brightness and are switched off, rather than volume and mute.
+        let dims = win.group.is_some_and(|g| self.is_monitor(g));
+        let lights = win.group.is_some_and(|g| self.is_light(g));
+        let sound = !dims && !lights;
+        let muted_word = match (dims, lights) {
+            (true, _) => ", dimmed",
+            (_, true) => ", off",
+            _ => ", muted",
+        };
         let modal = egui::Modal::new(ui.make_persistent_id("control_config")).show(&ctx, |ui| {
             // As wide as the program window allows, and the same size on every tab.
             let screen = ui.ctx().content_rect().size();
@@ -284,8 +300,10 @@ impl MixerCraft {
                 .show(ui, |ui| {
                     if let Some(tab) = win.tabs.get_mut(current) {
                         match &mut tab.draft {
-                            Draft::Button(c) => button_tab(ui, c, &mut learn, &live, &pal),
-                            Draft::Fader(c) => fader_tab(ui, c, &mut learn, &live, &pal),
+                            Draft::Button(c) => {
+                                button_tab(ui, c, &mut learn, &live, &pal, muted_word)
+                            }
+                            Draft::Fader(c) => fader_tab(ui, c, &mut learn, &live, &pal, sound),
                         }
                     }
                 });
@@ -434,10 +452,12 @@ fn address_row(
                 if waiting {
                     "Press it on the controller…"
                 } else {
-                    "Learn"
+                    "Detect"
                 },
             )
-            .on_hover_text("Press or move the control on the device: its address is filled in")
+            .on_hover_text(
+                "Press or move the control on your controller and this is filled in for you",
+            )
             .clicked()
         {
             *learn = if waiting { None } else { Some(slot) };
@@ -460,6 +480,7 @@ fn button_tab(
     learn: &mut Option<LearnSlot>,
     live: &Live,
     pal: &Palette,
+    muted_word: &str,
 ) {
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
@@ -491,7 +512,7 @@ fn button_tab(
                 ui.add_space(8.0);
                 let mut own = c.indicator.is_some();
                 if ui
-                    .checkbox(&mut own, "Send the light to a different address")
+                    .checkbox(&mut own, "Use a different light on the controller")
                     .on_hover_text("Some controllers light a button with a different note or controller than the one it sends")
                     .changed()
                 {
@@ -520,7 +541,7 @@ fn button_tab(
                             .color(pal.muted),
                     );
                 } else {
-                    ui.label(RichText::new("Using the profile's address.").small().color(pal.muted));
+                    ui.label(RichText::new("Using the light named in the profile.").small().color(pal.muted));
                 }
             });
         });
@@ -553,7 +574,7 @@ fn button_tab(
                         RichText::new(format!(
                             "Channel: {}{}{}",
                             if live.assigned { "assigned" } else { "not assigned" },
-                            if live.muted { ", muted" } else { "" },
+                            if live.muted { muted_word } else { "" },
                             if live.running { ", running" } else { "" },
                         ))
                         .small()
@@ -801,6 +822,14 @@ fn percent_slider(ui: &mut egui::Ui, label: &str, value: &mut f32) -> bool {
     changed
 }
 
+/// "volume" -> "Volume", for the start of a label.
+fn capital(word: &str) -> String {
+    let mut chars = word.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+}
+
 /// The settings of one fader: curve, range, pickup and feedback.
 fn fader_tab(
     ui: &mut egui::Ui,
@@ -808,13 +837,15 @@ fn fader_tab(
     learn: &mut Option<LearnSlot>,
     live: &Live,
     pal: &Palette,
+    sound: bool,
 ) {
+    let what = if sound { "volume" } else { "brightness" };
     ui.horizontal_top(|ui| {
         ui.vertical(|ui| {
             ui.set_width(main_column(ui));
             group_box(ui, pal, "Curve", |ui| {
                 ui.label(
-                    RichText::new("The curve maps the fader's travel to the volume. Move the fader to see it in Live.")
+                    RichText::new(format!("Choose how the {what} changes as you move the fader. Move it to try it under Live."))
                         .small()
                         .color(pal.muted),
                 );
@@ -837,33 +868,38 @@ fn fader_tab(
                 }
             });
             ui.add_space(6.0);
-            group_box(ui, pal, "Response", |ui| {
-                crate::widgets::toggle(ui, &mut c.invert, "Invert (pushing the fader up lowers the volume)");
+            group_box(ui, pal, "Behaviour", |ui| {
+                let reverse = if sound {
+                    "Reverse the fader (pushing it up makes it quieter)"
+                } else {
+                    "Reverse the fader (pushing it up makes it darker)"
+                };
+                crate::widgets::toggle(ui, &mut c.invert, reverse);
                 ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
                         ui.set_width(210.0);
-                        percent_slider(ui, "Volume at the bottom of the fader", &mut c.floor);
+                        percent_slider(ui, &format!("{} at the bottom of the fader", capital(what)), &mut c.floor);
                     });
                     ui.vertical(|ui| {
                         ui.set_width(210.0);
-                        percent_slider(ui, "Volume at the top of the fader", &mut c.ceiling);
+                        percent_slider(ui, &format!("{} at the top of the fader", capital(what)), &mut c.ceiling);
                     });
                 });
                 if c.ceiling < c.floor + 0.01 {
                     ui.label(RichText::new("The top is kept just above the bottom.").small().color(pal.warn));
                 }
                 ui.add_space(4.0);
-                ui.label(RichText::new("Pickup").small());
+                ui.label(RichText::new("Avoid volume jumps").small());
                 egui::ComboBox::from_id_salt("fader_pickup").icon(crate::widgets::chevron)
                     .width(280.0)
                     .selected_text(match c.pickup {
-                        Pickup::Default => "As set in Settings",
+                        Pickup::Default => "Same as the Mixer page",
                         Pickup::On => "On: the fader must reach the volume first",
                         Pickup::Off => "Off: the volume jumps to the fader",
                     })
                     .show_ui(ui, |ui| {
-                        ui.selectable_value(&mut c.pickup, Pickup::Default, "As set in Settings");
+                        ui.selectable_value(&mut c.pickup, Pickup::Default, "Same as the Mixer page");
                         ui.selectable_value(&mut c.pickup, Pickup::On, "On: the fader must reach the volume first");
                         ui.selectable_value(&mut c.pickup, Pickup::Off, "Off: the volume jumps to the fader");
                     });
@@ -881,7 +917,7 @@ fn fader_tab(
                 ui.add_space(4.0);
                 if let Some(v) = live.volume {
                     ui.label(RichText::new(format!("{:.0}%", v * 100.0)).size(26.0).strong());
-                    ui.label(RichText::new(if live.assigned { "volume" } else { "not assigned" }).small().color(pal.muted));
+                    ui.label(RichText::new(if live.assigned { what } else { "not assigned" }).small().color(pal.muted));
                 }
                 match live.hardware {
                     Some(h) => {
@@ -900,12 +936,9 @@ fn fader_tab(
     ui.add_space(6.0);
     group_box(ui, pal, "Lights, rings and meters", |ui| {
         ui.label(
-            RichText::new(
-                "Choose what the lights the profile already gives this channel show: the volume \
-                 you set (0 to 100), or the live audio level like a VU meter.",
-            )
-            .small()
-            .color(pal.muted),
+            RichText::new("Choose what the controller's lights for this channel show.")
+                .small()
+                .color(pal.muted),
         );
         ui.add_space(4.0);
         feed_row(
@@ -915,25 +948,32 @@ fn fader_tab(
             pal,
             "Profile default",
         );
-        feed_row(
-            ui,
-            "Level lights (meters)",
-            &mut c.meter,
-            pal,
-            "Profile default",
-        );
+        if sound {
+            feed_row(
+                ui,
+                "Level lights (meters)",
+                &mut c.meter,
+                pal,
+                "Profile default",
+            );
+        }
     });
     ui.add_space(6.0);
-    group_box(ui, pal, "Outputs", |ui| {
+    group_box(ui, pal, "More lights", |ui| {
         ui.label(
-            RichText::new("Send the channel's volume or level to the device: motor faders, rings, meters and lights.")
-                .small()
-                .color(pal.muted),
+            RichText::new(
+                "Send this channel to motor faders, rings, meters and lights on the controller.",
+            )
+            .small()
+            .color(pal.muted),
         );
         ui.add_space(4.0);
         let mut own = c.feedback.is_some();
         if ui
-            .checkbox(&mut own, "Send the fader's position to a different address")
+            .checkbox(
+                &mut own,
+                "Show the fader's position somewhere else on the controller",
+            )
             .on_hover_text("Replaces the profile's motor fader or ring output for this channel")
             .changed()
         {
@@ -958,7 +998,7 @@ fn fader_tab(
             );
         }
         ui.add_space(6.0);
-        ui.label(RichText::new("More outputs").small());
+        ui.label(RichText::new("Extra lights").small());
         let mut remove = None;
         for (i, o) in c.outputs.iter_mut().enumerate() {
             ui.horizontal(|ui| {
@@ -972,7 +1012,7 @@ fn fader_tab(
                             ui.selectable_value(&mut o.mode, m, m.label());
                         }
                     });
-                crate::widgets::toggle(ui, &mut o.invert, "Invert")
+                crate::widgets::toggle(ui, &mut o.invert, "Reverse")
                     .on_hover_text("Full when the level is low, dark when it is high");
                 if ui.button("Remove").clicked() {
                     remove = Some(i);
@@ -988,9 +1028,9 @@ fn fader_tab(
                 pal,
             );
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Dark sends").small().color(pal.muted));
+                ui.label(RichText::new("Value when off").small().color(pal.muted));
                 range_edit(ui, &mut o.low, o.address);
-                ui.label(RichText::new("Full sends").small().color(pal.muted));
+                ui.label(RichText::new("Value when full").small().color(pal.muted));
                 range_edit(ui, &mut o.high, o.address);
             });
             ui.add_space(4.0);
@@ -999,7 +1039,7 @@ fn fader_tab(
             c.outputs.remove(i);
             *learn = None;
         }
-        if c.outputs.len() < 8 && ui.button("+ Add an output").clicked() {
+        if c.outputs.len() < 8 && ui.button("+ Add a light").clicked() {
             c.outputs.push(FaderOutput::default());
         }
     });
@@ -1035,7 +1075,7 @@ pub(super) fn feed_row(
                     ui.selectable_value(&mut f.feed, m, name(m));
                 }
             });
-        crate::widgets::toggle(ui, &mut f.invert, "Invert")
+        crate::widgets::toggle(ui, &mut f.invert, "Reverse")
             .on_hover_text("Full when the level is low, dark when it is high");
     });
     ui.add_space(4.0);

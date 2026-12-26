@@ -22,7 +22,7 @@ the first run (**More info › Run anyway**).
 
 ## Screenshots
 
-| Mixer | Buttons and gestures |
+| Mixer | Buttons |
 |:---:|:---:|
 | ![Mixer](docs/screenshots/mixer.png) | ![Buttons](docs/screenshots/buttons.png) |
 | **Soundboard editor** | **Profiles** |
@@ -35,45 +35,47 @@ the first run (**More info › Run anyway**).
 ## Features
 
 ### Mixer
-* One strip per channel with a fader, stereo level meter with peak hold, gain, mute, assign and lock.
+* One strip per channel with a fader, stereo level meter with peak hold, gain, mute, solo and lock.
+* A closed app's channel keeps its settings, and applies them when the app comes back.
 * Light channels show brightness on the slider, **Temp**, **Hue** and **Sat** knobs, and an on/off bulb.
 * Give gain, temperature, hue or saturation a fader or knob of their own on a profile's **Groups** tab.
-* A channel can control the master volume, the focused app, any app, an input or output device, or a plugin.
+* A channel can control the master volume, the app in use, any app, an input or output device, or a plugin.
 * Each plugin has its own menu, with sub-menus and search, in the channel and button lists.
 * Plugin pages show levels as mixer strips, with meters and mute for audio, and knobs and a bulb for lights.
 * Tick several targets to drive them all from one fader.
 * Name channels, with suggestions you accept with Tab.
 * Choosing a device also makes it the Windows default.
 * Monitor brightness on a fader, for monitors that support DDC/CI.
-* Pickup, to stop volume jumps when the fader and the volume are apart.
+* **Avoid volume jumps**, for when the fader and the volume are apart.
 * One scrolling row, or channels wrapped onto several rows.
 
 ### Controller settings (the cog on each channel and button)
 * Buttons act on press, release or every change.
 * Lights: profile default, off, on, when assigned, when on or off, toggle, inverted, or while pressed.
 * What **Profile default** does is chosen once for each profile, on its **Lights** tab.
-* Fader curves (linear, exponential, logarithmic, S-curve or your own), invert, range limits and pickup.
+* Fader curves (even, fine when quiet, fine when loud, gentle ends or your own), reverse, range limits and avoiding volume jumps.
 * Rings, meters and extra lights can follow the value or react to audio.
 * Lights and motor faders stay in step with what happens on screen.
 
 ### Buttons
 * A screen for each button: build a list of steps, reorder them and test them.
 * Mute, unmute or set the volume of any app, device or plugin channel, with no fader needed.
+* Dim a monitor and restore it.
 * Switch profile, and wait between steps.
 * Solo an app, device or plugin channel, and switch to a program's window.
 * Media keys: play/pause, stop, next, previous, volume and mute.
-* Set the default input or output device, or cycle through the ones you pick.
+* Set the default input or output device, or take turns between the ones you pick.
 * Run a program or file, send a key combination, or use a plugin action.
 * Give buttons your own names.
-* **Gestures**: press, press twice, three or four times, hold, or presses ending in a hold, each with its own
+* **Several ways to press**: press, press twice, three or four times, hold, or presses ending in a hold, each with its own
   actions. The hold time and press window are adjustable.
 
 ### Soundboard and recording
 * Play WAV, MP3, FLAC, OGG and M4A.
 * Trim on the waveform, set speed, volume and loop, and play on several outputs at once.
 * Play once, play/stop, or play while held.
-* Record a microphone, everything a speaker plays, or a single app such as Discord or a game. On a hold gesture
-  it records until you let go; on a press gesture, do it once to start and again to stop.
+* Record a microphone, everything a speaker plays, or a single app such as Discord or a game. On a hold
+  it records until you let go; on a press, do it once to start and again to stop.
 * **Virtual microphone**: send your mic and the soundboard into a virtual audio cable for calls. This needs a
   cable driver such as [VB-CABLE](https://vb-audio.com/Cable/): choose "CABLE Input" under
   **Settings › Soundboard**, and "CABLE Output" as the microphone in your call app.
@@ -84,16 +86,17 @@ Recording other people may need their consent where you live.
 * **On-screen display** when a volume or mute changes, with choice of position, screen, opacity and colours.
 * **Scribble strips** on controllers that have them: names, volumes and colours.
 * **Themes**: light, dark or follow Windows, ArtCraft themes, and your own.
-* Custom colours for assigned, muted and locked channels (picker, hex or RGB).
+* Custom colours for active, muted, locked and soloed channels (picker, hex or RGB), and a colour of its own for
+  each scribble strip.
 * **System tray**: close or minimise to the tray, start minimised, and start with Windows.
 
 ### Everything else
-* Import, export, copy and delete profiles, and edit them with MIDI learn.
+* Import, export, copy and delete profiles, and edit them by moving the control you want to add.
 * Built-in store for profiles and plugins, with verified downloads.
 * Automatic update check with **Download and install** or **Skip update** (can be turned off).
-* Delete a deactivated plugin from the Plugins page. Its settings are kept.
+* Delete a turned-off plugin from the Plugins page. Its settings are kept.
 * Newer versions of your plugins are offered at start-up, or with **Check for updates** on the Plugins page.
-* Diagnostics tab with a live MIDI monitor, and optional activity and MIDI logs.
+* Troubleshooting tab with a live view of what the controller sends, and optional activity and MIDI logs.
 * Mouse back and forward buttons move between pages.
 
 ## Profiles
@@ -117,7 +120,7 @@ A profile tells MixerCraft which controls your controller has. These are include
 
 Find more, or share yours, at **[MixerCraft-Profiles](https://github.com/MixerCraft/MixerCraft-Profiles)**, which
 you can also browse from the **Store** page. For any other controller, create a profile on the **Profiles** page
-and use MIDI learn, or import a profile.
+and use **Detect**, or import a profile.
 
 ## Plugins
 
@@ -164,7 +167,7 @@ levels and for everyone in the channel.
 1. In the [Discord Developer Portal](https://discord.com/developers/applications), create an application.
 2. Under **OAuth2**, add the redirect `http://localhost/` and save.
 3. Copy the **Client ID** and **Client Secret** into the plugin's settings.
-4. With Discord running, click **Activate**, then **Authorize** in Discord.
+4. With Discord running, click **Turn on**, then **Authorize** in Discord.
 
 Use the same Discord account for both. Your details stay in your `Settings` folder. The plugin's **Info** tab has
 the full steps and troubleshooting.
@@ -192,7 +195,7 @@ Set the `MIXERCRAFT_HOME` environment variable to keep them somewhere else.
 ## Troubleshooting
 
 * **The controller does nothing.** Close other MIDI programs (Windows lets only one use a controller), then look
-  at **Settings › Diagnostics**, which shows every message and what it is mapped to.
+  at **Settings › Troubleshooting**, which shows every message and what it is mapped to.
 * **An app is missing from the list.** Apps appear once they have played sound.
 * **It will not start.** Look in `Logs\MixerCraft-crash.log`. In PowerShell, `$env:MIXERCRAFT_SAFE = 1` starts
   without audio, MIDI or plugins, which helps narrow down the cause.

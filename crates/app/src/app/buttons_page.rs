@@ -58,16 +58,16 @@ impl MixerCraft {
             Action::SetDefaultDevice(id) => match self.devices.iter().find(|d| d.id == *id) {
                 Some(d) => e(
                     format!(
-                        "Set default {}: {}",
+                        "Switch {} to: {}",
                         if d.flow == Flow::Input {
-                            "input"
+                            "microphone"
                         } else {
-                            "output"
+                            "speakers"
                         },
                         d.name
                     ),
                     if d.is_default {
-                        "Default now".into()
+                        "In use now".into()
                     } else {
                         String::new()
                     },
@@ -80,7 +80,7 @@ impl MixerCraft {
                     true,
                 ),
                 None => e(
-                    "Set default device".into(),
+                    "Switch speakers or microphone".into(),
                     "not connected".into(),
                     IconKind::Output,
                     None,
@@ -89,12 +89,12 @@ impl MixerCraft {
             },
             Action::CycleOutput(ids) | Action::CycleInput(ids) => {
                 let what = if matches!(action, Action::CycleOutput(_)) {
-                    "output"
+                    "speakers"
                 } else {
-                    "input"
+                    "microphones"
                 };
                 e(
-                    format!("Cycle default {what} device"),
+                    format!("Take turns between {what}"),
                     if ids.is_empty() {
                         "choose devices".into()
                     } else {
@@ -175,12 +175,10 @@ impl MixerCraft {
             ),
             Action::Mute { target, how } => {
                 let t = self.entry_for(&decode(target));
-                // A monitor has no mute: a mute step turns it right down.
+                // A monitor has no mute: the step dims it.
                 let verb = match (target.starts_with("monitor:"), how) {
                     (false, how) => how.label(),
-                    (true, MuteHow::Toggle) => "Turn down / restore",
-                    (true, MuteHow::Mute) => "Turn down",
-                    (true, MuteHow::Unmute) => "Restore",
+                    (true, how) => dim_label(*how),
                 };
                 e(
                     format!("{verb}: {}", t.label),
@@ -347,12 +345,12 @@ impl MixerCraft {
             .collect();
         inputs.push(Action::CycleInput(Vec::new()));
         sections.push(Section {
-            title: "Output devices".into(),
+            title: "Switch speakers".into(),
             places: None,
             entries: list(outputs),
         });
         sections.push(Section {
-            title: "Input devices".into(),
+            title: "Switch microphone".into(),
             places: None,
             entries: list(inputs),
         });
@@ -416,28 +414,31 @@ impl MixerCraft {
                 places: Some(places),
             }
         };
-        let mute = on_targets("Mute", &|target| Action::Mute {
+        let mut mute = on_targets("Mute", &|target| Action::Mute {
             target,
             how: MuteHow::Toggle,
         });
+        // Monitors aren't muted, so they are listed apart, as dimming.
+        let mut dim = on_targets("Dim screen", &|target| Action::Mute {
+            target,
+            how: MuteHow::Toggle,
+        });
+        keep_entries(&mut mute, |key| !key.contains("monitor:"));
+        keep_entries(&mut dim, |key| key.contains("monitor:"));
         let level = on_targets("Set volume", &|target| Action::SetLevel {
             target,
             percent: 50,
         });
         // Solo mutes "the others", which means nothing for the master volume.
         let mut solo = on_targets("Solo", &|target| Action::Solo { target });
-        let wanted: Vec<bool> = solo
-            .entries
-            .iter()
-            .map(|e| free(&Action::parse(&e.key)) && !e.key.ends_with(":master"))
-            .collect();
-        let mut keep = wanted.iter();
-        solo.entries.retain(|_| keep.next() == Some(&true));
-        if let Some(places) = &mut solo.places {
-            let mut keep = wanted.iter();
-            places.retain(|_| keep.next() == Some(&true));
+        keep_entries(&mut solo, |key| {
+            free(&Action::parse(key)) && !key.ends_with(":master")
+        });
+        let mut first = vec![mute, level, solo];
+        if !dim.entries.is_empty() {
+            first.insert(1, dim);
         }
-        sections.splice(0..0, [mute, level, solo]);
+        sections.splice(0..0, first);
         sections.push(Section {
             title: "Switch to window".into(),
             places: None,
@@ -561,5 +562,25 @@ impl MixerCraft {
         if r != *current {
             self.set_button_action(key, &Action::Record(r));
         }
+    }
+}
+
+/// What a mute step is called when it acts on a monitor.
+pub(super) fn dim_label(how: MuteHow) -> &'static str {
+    match how {
+        MuteHow::Toggle => "Dim / restore",
+        MuteHow::Mute => "Dim",
+        MuteHow::Unmute => "Restore",
+    }
+}
+
+/// Keep only the entries of a section whose key passes `wanted`, with their places.
+fn keep_entries(section: &mut Section<String>, wanted: impl Fn(&str) -> bool) {
+    let keep: Vec<bool> = section.entries.iter().map(|e| wanted(&e.key)).collect();
+    let mut flags = keep.iter();
+    section.entries.retain(|_| flags.next() == Some(&true));
+    if let Some(places) = &mut section.places {
+        let mut flags = keep.iter();
+        places.retain(|_| flags.next() == Some(&true));
     }
 }

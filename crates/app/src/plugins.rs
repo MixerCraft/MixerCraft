@@ -3,6 +3,7 @@
 use crate::picker::{self, Place};
 use mixercraft_core::profile::KnobRole;
 use mixercraft_plugin_host::manifest::SettingKind;
+use mixercraft_plugin_host::protocol::{StripButton, StripStyle};
 use mixercraft_plugin_host::{
     AmountSpec, ButtonKind, IndicatorKind, InstalledPlugin, PluginEvent, PluginProcess, ToPlugin,
 };
@@ -77,6 +78,8 @@ pub struct PluginEntry {
     pub status_text: BTreeMap<String, String>,
     /// The plugin's own info page (`PAGE.md`, else `README.md`).
     pub page: Option<String>,
+    /// What the plugin chose for the mixer strip of each assignment, by id.
+    pub strips: BTreeMap<String, StripStyle>,
     /// The sub-menu (and short name) the plugin put each assignment or button type in, by id.
     pub groups: BTreeMap<String, picker::Given>,
     /// How many things the plugin has offered, to keep them in that order.
@@ -105,6 +108,7 @@ impl PluginEntry {
             status_text: BTreeMap::new(),
             page,
             groups: BTreeMap::new(),
+            strips: BTreeMap::new(),
             offered: 0,
             settings_changed: false,
             screens: BTreeMap::new(),
@@ -148,6 +152,19 @@ impl PluginEntry {
         picker::places(&items)
     }
 
+    /// What the mixer strip of one of the plugin's channels has. A light is a light whatever else
+    /// was said about it.
+    pub fn strip_style(&self, assignment_id: &str) -> StripStyle {
+        if self.is_light_channel(assignment_id) {
+            return StripStyle {
+                meter: false,
+                solo: false,
+                button: StripButton::Power,
+            };
+        }
+        self.strips.get(assignment_id).copied().unwrap_or_default()
+    }
+
     /// The plugin's channels as the strips on its screens show them.
     pub fn strip_channels(&self) -> BTreeMap<String, crate::screen_ui::StripChannel> {
         self.assignments
@@ -157,8 +174,7 @@ impl PluginEntry {
                     volume: a.volume,
                     meter: a.meter,
                     muted: a.muted,
-                    light: self.is_light_channel(id),
-                    lit: None,
+                    style: self.strip_style(id),
                     knobs: [
                         (KnobRole::Temperature, ":tmp"),
                         (KnobRole::Hue, ":hue"),
@@ -171,6 +187,7 @@ impl PluginEntry {
                         Some((role, knob, value))
                     })
                     .collect(),
+                    ..Default::default()
                 };
                 (id.clone(), channel)
             })
@@ -216,6 +233,7 @@ impl PluginEntry {
         self.assignments.clear();
         self.button_types.clear();
         self.groups.clear();
+        self.strips.clear();
         self.screens.clear();
         self.started = None;
         if self.state == RunState::Running {
@@ -291,7 +309,15 @@ impl PluginEntry {
                         self.groups.insert(id, (path, label));
                     }
                 }
+                PluginEvent::StripStyle { id, style } => {
+                    if style == StripStyle::default() {
+                        self.strips.remove(&id);
+                    } else if self.strips.len() < 5000 {
+                        self.strips.insert(id, style);
+                    }
+                }
                 PluginEvent::Removed { id } => {
+                    self.strips.remove(&id);
                     self.assignments.remove(&id);
                     self.button_types.remove(&id);
                     self.groups.remove(&id);
@@ -364,6 +390,7 @@ impl PluginEntry {
                     self.assignments.clear();
                     self.button_types.clear();
                     self.groups.clear();
+                    self.strips.clear();
                     self.screens.clear();
                     self.state = if code == Some(0) {
                         RunState::Stopped
