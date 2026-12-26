@@ -27,6 +27,12 @@ pub enum IconKind {
     Sound,
     /// Record from a microphone.
     Record,
+    /// A monitor's brightness.
+    Monitor,
+    /// A pause.
+    Clock,
+    /// Another program's window.
+    Window,
 }
 
 /// What to draw: the glyph kind, the name (for the letter fallback) and the executable (for the real icon).
@@ -209,6 +215,35 @@ fn glyph(
                 ],
                 stroke,
             ));
+        }
+        IconKind::Monitor => {
+            // A screen on a stand.
+            let screen =
+                Rect::from_center_size(c + Vec2::new(0.0, -2.0) * u, Vec2::new(17.0, 12.0) * u);
+            p.rect_stroke(screen, 2.0 * u, stroke, egui::StrokeKind::Middle);
+            p.line_segment(
+                [c + Vec2::new(0.0, 4.0) * u, c + Vec2::new(0.0, 7.5) * u],
+                stroke,
+            );
+            p.line_segment(
+                [c + Vec2::new(-5.0, 8.0) * u, c + Vec2::new(5.0, 8.0) * u],
+                stroke,
+            );
+            p.circle_filled(screen.center(), 2.5 * u, accent);
+        }
+        IconKind::Clock => {
+            p.circle_stroke(c, 8.5 * u, stroke);
+            p.line_segment([c, c + Vec2::new(0.0, -5.5) * u], stroke);
+            p.line_segment([c, c + Vec2::new(4.0, 2.0) * u], stroke);
+        }
+        IconKind::Window => {
+            let frame = Rect::from_center_size(c, Vec2::new(17.0, 14.0) * u);
+            p.rect_stroke(frame, 2.0 * u, stroke, egui::StrokeKind::Middle);
+            let bar = frame.top() + 4.0 * u;
+            p.line_segment(
+                [Pos2::new(frame.left(), bar), Pos2::new(frame.right(), bar)],
+                stroke,
+            );
         }
         IconKind::Cycle => {
             // Two chasing arrows.

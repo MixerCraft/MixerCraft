@@ -179,55 +179,6 @@ fn elided(
     ui.painter().layout_job(job)
 }
 
-/// Draws the picker; returns the key the user chose this frame. `none` is the "nothing chosen" entry
-/// (its key is returned when the user clears the choice).
-#[allow(clippy::too_many_arguments)]
-pub fn picker<K: Clone + PartialEq>(
-    ui: &mut egui::Ui,
-    id: impl std::hash::Hash + std::fmt::Debug + Copy,
-    width: f32,
-    style: PickerStyle,
-    current: &Entry<K>,
-    none: &Entry<K>,
-    sections: &[Section<K>],
-    pal: &Palette,
-    icons: &mut IconCache,
-) -> Option<K> {
-    let chosen = picker_impl(
-        ui, id, width, style, current, none, sections, pal, icons, None, true, false, true,
-    )?;
-    Some(
-        chosen
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| none.key.clone()),
-    )
-}
-
-/// `picker` without the (x) inside the field, for lines that have their own remove button.
-#[allow(clippy::too_many_arguments)]
-pub fn picker_no_clear<K: Clone + PartialEq>(
-    ui: &mut egui::Ui,
-    id: impl std::hash::Hash + std::fmt::Debug + Copy,
-    width: f32,
-    style: PickerStyle,
-    current: &Entry<K>,
-    none: &Entry<K>,
-    sections: &[Section<K>],
-    pal: &Palette,
-    icons: &mut IconCache,
-) -> Option<K> {
-    let chosen = picker_impl(
-        ui, id, width, style, current, none, sections, pal, icons, None, true, false, false,
-    )?;
-    Some(
-        chosen
-            .into_iter()
-            .next()
-            .unwrap_or_else(|| none.key.clone()),
-    )
-}
-
 /// A picker that allows several choices (checkboxes, the list stays open). `current` is how the
 /// selection looks when closed; `selected` are the keys that are ticked. Returns the new list of
 /// ticked keys whenever it changes (empty = cleared).
@@ -259,7 +210,6 @@ pub fn picker_multi<K: Clone + PartialEq>(
         Some(selected),
         enabled,
         open_now,
-        true,
     )
 }
 
@@ -278,7 +228,6 @@ fn picker_impl<K: Clone + PartialEq>(
     multi: Option<&[K]>,
     enabled: bool,
     open_now: bool,
-    clearable: bool,
 ) -> Option<Vec<K>> {
     let unassigned = current.key == none.key;
     let tile = style == PickerStyle::Tile && !unassigned;
@@ -390,11 +339,7 @@ fn picker_impl<K: Clone + PartialEq>(
         // [icon] name ........ [x] [chevron]; the right-hand controls are reserved first so the name
         // can never run into them.
         let chevron_w = 22.0;
-        let clear_w = if clearable && wide && !unassigned {
-            24.0
-        } else {
-            0.0
-        };
+        let clear_w = if wide && !unassigned { 24.0 } else { 0.0 };
         let mut text_x = rect.left() + 8.0;
         if !unassigned {
             let icon_rect = Rect::from_center_size(
@@ -862,8 +807,15 @@ fn spec<K>(e: &Entry<K>) -> IconSpec<'_> {
     }
 }
 
-/// One row of the list.
-fn row<K>(
+/// An entry's icon by itself, for screens that list entries outside a picker.
+pub fn icon<K>(ui: &mut egui::Ui, e: &Entry<K>, pal: &Palette, icons: &mut IconCache) {
+    let (rect, _) = ui.allocate_exact_size(Vec2::splat(ICON), Sense::hover());
+    let tint = if e.available { pal.text } else { pal.disabled };
+    icons.paint(ui, rect, spec(e), tint, pal.accent);
+}
+
+/// One row of a list: icon, name and grey note. Returns whether it was clicked.
+pub fn row<K>(
     ui: &mut egui::Ui,
     e: &Entry<K>,
     selected: bool,

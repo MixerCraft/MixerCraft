@@ -1,5 +1,7 @@
 //! What a spare button does when pressed. Stored as a short string in the settings file
-//! (`media:play_pause`, `device:<id>`, `run:<path>|<args>`, `keys:ctrl+alt+m`, `plugin:<id>/<button>`),
+//! (`media:play_pause`, `device:<id>`, `run:<path>|<args>`, `keys:ctrl+alt+m`, `plugin:<id>/<button>`,
+//! `mute:toggle|<target>`, `level:30|<target>`, `solo:<target>`, `window:<exe>`, `profile:<name>`,
+//! `wait:500`),
 //! which keeps old settings readable and the file easy to edit by hand.
 
 use crate::keys::KeyCombo;
@@ -199,6 +201,41 @@ impl MediaKey {
     }
 }
 
+/// What a mute step does to its target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum MuteHow {
+    /// Mute it if it can be heard, unmute it if it is muted.
+    #[default]
+    Toggle,
+    Mute,
+    Unmute,
+}
+
+impl MuteHow {
+    pub const ALL: [Self; 3] = [Self::Toggle, Self::Mute, Self::Unmute];
+
+    /// The name used in saved settings.
+    pub fn id(self) -> &'static str {
+        match self {
+            Self::Toggle => "toggle",
+            Self::Mute => "mute",
+            Self::Unmute => "unmute",
+        }
+    }
+
+    /// The name shown to the user.
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Toggle => "Mute / unmute",
+            Self::Mute => "Mute",
+            Self::Unmute => "Unmute",
+        }
+    }
+}
+
+/// The longest pause one "wait" step can make, in milliseconds.
+pub const MAX_WAIT_MS: u32 = 60_000;
+
 /// Something a button can do.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Action {
@@ -223,6 +260,29 @@ pub enum Action {
     Record(RecordSettings),
     /// Stop every sound that is playing.
     StopSounds,
+    /// Mute or unmute an app, a device or a plugin's channel. `target` is written the same way as a
+    /// mixer channel's target (`master`, `focus`, `session:<exe>`, `device:<id>`, `plugin:<id>/<x>`);
+    /// empty means "not chosen yet".
+    Mute {
+        target: String,
+        how: MuteHow,
+    },
+    /// Put the volume of a target (written as for [`Action::Mute`]) at a set level.
+    SetLevel {
+        target: String,
+        percent: u8,
+    },
+    /// Mute everything of the same kind as `target` (written as for [`Action::Mute`]), so that it
+    /// is the only one heard. Doing it again puts the others back.
+    Solo {
+        target: String,
+    },
+    /// Bring a running program's window to the front. The text is the program's file name.
+    ShowWindow(String),
+    /// Load another controller profile, by name. Empty means "not chosen yet".
+    SwitchProfile(String),
+    /// Pause before the button's next step.
+    Wait(u32),
     /// A button offered by a plugin.
     Plugin {
         plugin_id: String,
@@ -281,6 +341,34 @@ impl Action {
             "sound" => Action::Sound(serde_json::from_str(rest).unwrap_or_default()),
             "record" => Action::Record(serde_json::from_str(rest).unwrap_or_default()),
             "stopsounds" => Action::StopSounds,
+            // The setting comes first, so that a target may contain any character.
+            "mute" => rest
+                .split_once('|')
+                .and_then(|(how, target)| {
+                    let how = MuteHow::ALL.into_iter().find(|h| h.id() == how)?;
+                    Some(Action::Mute {
+                        target: target.to_string(),
+                        how,
+                    })
+                })
+                .unwrap_or(Action::None),
+            "level" => rest
+                .split_once('|')
+                .and_then(|(percent, target)| {
+                    Some(Action::SetLevel {
+                        target: target.to_string(),
+                        percent: percent.parse::<u8>().ok()?.min(100),
+                    })
+                })
+                .unwrap_or(Action::None),
+            "solo" => Action::Solo {
+                target: rest.to_string(),
+            },
+            "window" => Action::ShowWindow(rest.to_string()),
+            "profile" => Action::SwitchProfile(rest.to_string()),
+            "wait" => rest
+                .parse::<u32>()
+                .map_or(Action::None, |ms| Action::Wait(ms.min(MAX_WAIT_MS))),
             "plugin" => plugin(rest, None),
             // `plugin@25:...`: the number typed on the button.
             k if k.starts_with("plugin@") => plugin(rest, k["plugin@".len()..].parse().ok()),
@@ -306,6 +394,12 @@ impl Action {
                 format!("record:{}", serde_json::to_string(r).unwrap_or_default())
             }
             Action::StopSounds => "stopsounds:all".into(),
+            Action::Mute { target, how } => format!("mute:{}|{target}", how.id()),
+            Action::SetLevel { target, percent } => format!("level:{percent}|{target}"),
+            Action::SwitchProfile(name) => format!("profile:{name}"),
+            Action::Solo { target } => format!("solo:{target}"),
+            Action::ShowWindow(exe) => format!("window:{exe}"),
+            Action::Wait(ms) => format!("wait:{ms}"),
             Action::Plugin {
                 plugin_id,
                 button_id,
@@ -325,6 +419,11 @@ impl Action {
             Action::None => false,
             Action::RunFile { path, .. } => !path.trim().is_empty(),
             Action::Keys(k) => KeyCombo::parse(k).is_ok(),
+            Action::Mute { target, .. } | Action::SetLevel { target, .. } => !target.is_empty(),
+            Action::SwitchProfile(name) => !name.is_empty(),
+            Action::Solo { target } => !target.is_empty(),
+            Action::ShowWindow(exe) => !exe.is_empty(),
+            Action::Wait(ms) => *ms > 0,
             Action::Sound(s) => !s.path.trim().is_empty(),
             Action::Record(r) => {
                 !r.name.trim().is_empty() && (r.source != RecordFrom::App || !r.app.is_empty())
@@ -367,7 +466,7 @@ pub fn encode_list(list: &[Action]) -> String {
 }
 
 /// A button can hold at most this many actions.
-pub const MAX_ACTIONS: usize = 12;
+pub const MAX_ACTIONS: usize = 24;
 
 /// The id to switch to for a "cycle" action: the device after the current default, wrapping around.
 /// `devices` is every active device of one direction, in order, with whether it is the default.
@@ -480,6 +579,48 @@ mod tests {
         assert_eq!(Action::parse("media:nonsense"), Action::None);
         assert_eq!(Action::parse("something:else"), Action::None);
         assert_eq!(Action::parse("garbage"), Action::None);
+    }
+
+    #[test]
+    fn mute_level_profile_and_wait_steps_round_trip() {
+        let steps = [
+            Action::Mute {
+                target: "session:discord.exe".into(),
+                how: MuteHow::Toggle,
+            },
+            // A plugin's channel names may hold separators; the target comes last so they survive.
+            Action::Mute {
+                target: "plugin:com.x/a|b".into(),
+                how: MuteHow::Unmute,
+            },
+            Action::SetLevel {
+                target: "master".into(),
+                percent: 30,
+            },
+            Action::SwitchProfile("My layout: games".into()),
+            Action::Solo {
+                target: "session:spotify.exe".into(),
+            },
+            Action::ShowWindow("obs64.exe".into()),
+            Action::Wait(1500),
+        ];
+        for a in &steps {
+            assert_eq!(&Action::parse(&a.encode()), a);
+            assert!(a.is_ready());
+        }
+        assert_eq!(parse_list(&encode_list(&steps)), steps);
+        // Out-of-range and damaged settings are made safe.
+        assert_eq!(
+            Action::parse("level:250|master"),
+            Action::SetLevel {
+                target: "master".into(),
+                percent: 100
+            }
+        );
+        assert_eq!(Action::parse("wait:999999999"), Action::Wait(MAX_WAIT_MS));
+        assert_eq!(Action::parse("mute:sideways|master"), Action::None);
+        assert!(!Action::parse("mute:toggle|").is_ready());
+        assert!(!Action::parse("profile:").is_ready());
     }
 
     #[test]

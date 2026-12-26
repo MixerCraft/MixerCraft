@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.7.0
+
+* **Monitor brightness** on a fader, knob or button, for monitors that support DDC/CI.
+* New button steps: **Solo** (hear one thing, press again to bring the rest back) and **Switch to window**.
+* Select the version number for an **About** panel with the release date and links to report a problem, the website and our Discord.
+* **Add to Start menu** under **Settings › General**.
+* The **Buttons** page is now a list of your buttons, with a screen for each one: add steps from a searchable chooser, reorder them, test them one at a time or all together, and give the button your own name.
+* New button steps: mute or unmute, and set the volume of, any app, device or plugin channel; switch profile; and wait before the next step.
+* Renaming a profile keeps its gestures, button and fader settings, channel names, locks and gain.
+
 ## 0.6.4
 
 * **Use without MIDI** on the warning shown when no controller is found, to use the mixer and plugins on screen. A controller still connects when you plug it in, and the choice can be changed under **Settings › General**.

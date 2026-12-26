@@ -13,7 +13,7 @@ use crate::{diag, profiles};
 use craft_settings::{Location, SaveStatus, SettingsStore};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
 use mixercraft_audio::{AudioBackend, DeviceInfo, Flow, MockBackend, SessionInfo};
-use mixercraft_core::action::{RecordFrom, RecordSettings, SoundSettings};
+use mixercraft_core::action::{MuteHow, RecordFrom, RecordSettings, SoundSettings};
 use mixercraft_core::gesture::{Gesture, GestureEvent, Gestures};
 use mixercraft_core::midi::MidiKind;
 use mixercraft_core::paths::Paths;
@@ -204,6 +204,20 @@ pub struct MixerCraft {
     osd_key: String,
     /// A button whose device list should open on the next frame.
     open_cycle: Option<String>,
+    /// What is open on the Buttons page.
+    button_editor: button_editor::ButtonEditor,
+    /// Buttons whose later steps are waiting for a "wait" step to finish.
+    sequences: Vec<actions::Sequence>,
+    /// The solo that is on, if any.
+    solo: Option<solo::Solo>,
+    /// Monitors whose brightness can be set.
+    monitors: crate::monitors::Monitors,
+    /// The programs with a window, listed when the button editor needs them.
+    windows: Vec<crate::windows_list::Program>,
+    /// Whether the About panel is open.
+    about_open: bool,
+    /// A profile a button asked for. It is loaded between frames, not while the button is handled.
+    next_profile: Option<String>,
     /// What the display is heading for / showing now (the bar glides, the number settles).
     osd_target: f32,
     /// Volume the display is showing, gliding towards the real one.
@@ -344,6 +358,7 @@ fn encode(t: &Target) -> String {
         Target::Focus => "focus".into(),
         Target::Session(s) => format!("session:{s}"),
         Target::Device(d) => format!("device:{d}"),
+        Target::Monitor(m) => format!("monitor:{m}"),
         Target::Plugin {
             plugin_id,
             assignment_id,
@@ -373,6 +388,8 @@ fn decode_one(s: &str) -> Target {
         Target::Session(x.into())
     } else if let Some(x) = s.strip_prefix("device:") {
         Target::Device(x.into())
+    } else if let Some(x) = s.strip_prefix("monitor:") {
+        Target::Monitor(x.into())
     } else if let Some((p, a)) = s.strip_prefix("plugin:").and_then(|x| x.split_once('/')) {
         Target::Plugin {
             plugin_id: p.into(),
@@ -405,7 +422,9 @@ mod target_text_tests {
     }
 }
 
+mod about;
 mod actions;
+mod button_editor;
 mod buttons_page;
 mod channels;
 mod control_config;
@@ -417,6 +436,7 @@ mod plugin_updates;
 mod profile_page;
 mod settings;
 mod shell;
+mod solo;
 mod sound_editor;
 mod store_page;
 mod updates;
@@ -504,6 +524,13 @@ impl MixerCraft {
             osd_group: 0,
             osd_key: String::new(),
             open_cycle: None,
+            button_editor: Default::default(),
+            sequences: Vec::new(),
+            next_profile: None,
+            solo: None,
+            monitors: crate::monitors::Monitors::start(),
+            about_open: false,
+            windows: Vec::new(),
             osd_target: 0.0,
             osd_shown: 0.0,
             osd_last: Instant::now(),
@@ -716,8 +743,10 @@ impl MixerCraft {
         self.window_policy(ctx);
         self.scan_ports();
         self.poll_audio();
+        self.monitors.poll();
         self.pump_midi();
         self.pump_gestures(ctx);
+        self.pump_sequences(ctx);
         self.sync_route();
         self.poll_sound();
         self.poll_updates(ctx);
@@ -828,6 +857,7 @@ impl MixerCraft {
         self.sound_editor_window(ui);
         self.midi_mixer_import_window(ui);
         self.update_window(ui);
+        self.about_window(ui);
         self.plugin_update_window(ui);
         if self.first_frame {
             self.first_frame = false;
@@ -847,6 +877,10 @@ impl eframe::App for MixerCraft {
 
     fn on_exit(&mut self) {
         diag::step("exiting");
+        // Nothing should be left muted by a solo nobody can undo.
+        if let Err(e) = self.end_solo() {
+            crate::log_warn!("Couldn't unmute after a solo. Details: {e}");
+        }
         self.save_profile_if_due_now();
         let _ = self.store.flush();
         for p in &mut self.plugins {
@@ -1056,11 +1090,20 @@ impl MixerCraft {
             ui.spacing_mut().item_spacing.x = 6.0;
             // The version takes the right-hand corner first; the rest fills what is left.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.label(
+                let version = egui::Button::new(
                     RichText::new(format!("v{}", crate::update::CURRENT))
                         .small()
                         .color(pal.muted),
-                );
+                )
+                .frame(false);
+                if ui
+                    .add(version)
+                    .on_hover_cursor(egui::CursorIcon::PointingHand)
+                    .on_hover_text("About MixerCraft")
+                    .clicked()
+                {
+                    self.about_open = true;
+                }
                 ui.add_space(10.0);
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.label(

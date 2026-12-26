@@ -4,6 +4,7 @@ use super::control_config::{feed_row, group_box};
 use super::*;
 use crate::widgets;
 use mixercraft_core::LightMode;
+use mixercraft_core::action::{encode_list, parse_list};
 
 /// A profile being looked at and edited without being loaded.
 pub(super) struct View {
@@ -137,7 +138,9 @@ impl MixerCraft {
             return self.rename_loaded(new_name);
         }
         let old_id = self.shown().id.clone();
+        let old_name = self.shown().name.clone();
         let new_id = Profile::id_from_name(&new_name);
+        self.follow_rename_in_buttons(&old_name, &new_name);
         self.edit_shown(|p| {
             p.name = new_name;
             p.id = new_id.clone();
@@ -148,7 +151,9 @@ impl MixerCraft {
     /// Rename the loaded profile.
     fn rename_loaded(&mut self, new_name: String) {
         let old_id = self.engine.profile().id.clone();
+        let old_name = self.engine.profile().name.clone();
         let new_id = Profile::id_from_name(&new_name);
+        self.follow_rename_in_buttons(&old_name, &new_name);
         self.edit(|p| {
             p.name = new_name;
             p.id = new_id.clone();
@@ -156,29 +161,50 @@ impl MixerCraft {
         self.move_saved_settings(&old_id, &new_id);
     }
 
+    /// Button steps name the profile they switch to, so a renamed profile is renamed there too.
+    fn follow_rename_in_buttons(&mut self, old: &str, new: &str) {
+        self.store.update(|s| {
+            for text in s.mixer.buttons.values_mut() {
+                let mut steps = parse_list(text);
+                let mut changed = false;
+                for step in &mut steps {
+                    if matches!(step, Action::SwitchProfile(name) if name == old) {
+                        *step = Action::SwitchProfile(new.to_string());
+                        changed = true;
+                    }
+                }
+                if changed {
+                    *text = encode_list(&steps);
+                }
+            }
+        });
+    }
+
     /// Move what was saved for a profile's channels and buttons to its new id.
     fn move_saved_settings(&mut self, old_id: &str, new_id: &str) {
-        if old_id != new_id {
-            self.store.update(|s| {
-                if let Some(t) = s.mixer.targets.remove(old_id) {
-                    s.mixer.targets.insert(new_id.to_string(), t);
-                }
-                let prefix = format!("{old_id}|");
-                let moved: Vec<(String, String)> = s
-                    .mixer
-                    .buttons
-                    .iter()
-                    .filter(|(k, _)| k.starts_with(&prefix))
-                    .map(|(k, v)| (k.clone(), v.clone()))
-                    .collect();
-                for (k, v) in moved {
-                    s.mixer.buttons.remove(&k);
-                    s.mixer
-                        .buttons
-                        .insert(format!("{new_id}|{}", &k[prefix.len()..]), v);
-                }
-            });
+        if old_id == new_id {
+            return;
         }
+        self.store.update(|s| {
+            let m = &mut s.mixer;
+            if let Some(t) = m.targets.remove(old_id) {
+                m.targets.insert(new_id.to_string(), t);
+            }
+            // These are all keyed "<profile id>|<something>".
+            let prefix = format!("{old_id}|");
+            rekey(&mut m.buttons, &prefix, new_id);
+            rekey(&mut m.button_names, &prefix, new_id);
+            rekey(&mut m.gestures, &prefix, new_id);
+            rekey(&mut m.button_config, &prefix, new_id);
+            rekey(&mut m.fader_config, &prefix, new_id);
+            rekey(&mut m.labels, &prefix, new_id);
+            rekey(&mut m.gain, &prefix, new_id);
+            for key in &mut m.locked {
+                if let Some(rest) = key.strip_prefix(&prefix) {
+                    *key = format!("{new_id}|{rest}");
+                }
+            }
+        });
     }
 
     /// Start using another profile.
@@ -1220,4 +1246,18 @@ fn light_row(
         ui.label(RichText::new(mode.help()).small().color(pal.muted));
     }
     ui.add_space(4.0);
+}
+
+/// Move the entries of a settings map that start with `prefix` under another profile id.
+fn rekey<V>(map: &mut BTreeMap<String, V>, prefix: &str, new_id: &str) {
+    let old: Vec<String> = map
+        .keys()
+        .filter(|k| k.starts_with(prefix))
+        .cloned()
+        .collect();
+    for key in old {
+        if let Some(value) = map.remove(&key) {
+            map.insert(format!("{new_id}|{}", &key[prefix.len()..]), value);
+        }
+    }
 }

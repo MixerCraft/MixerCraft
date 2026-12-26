@@ -400,7 +400,7 @@ impl AudioBackend for Wasapi {
 
     fn set_default_device(&mut self, id: &str) -> Result<()> {
         // There is no documented API for this. Every volume tool uses the same undocumented
-        // `IPolicyConfig` COM interface (MIDIMaster's source was the reference for its layout).
+        // `IPolicyConfig` COM interface.
         // SAFETY: COM calls; the device id is NUL-terminated and outlives the calls.
         unsafe {
             let policy: IPolicyConfig =

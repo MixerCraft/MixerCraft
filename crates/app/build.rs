@@ -40,6 +40,51 @@ fn main() {
         }
     }
     embed_exe_resources(&manifest);
+    record_date();
+}
+
+/// Note the day of this build, for the About panel. A release is built on the day it is published.
+fn record_date() {
+    let seconds = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
+    println!(
+        "cargo:rustc-env=MIXERCRAFT_DATE={}",
+        date_text(seconds / 86_400)
+    );
+}
+
+/// "26 December 2026" for a number of days since 1 January 1970.
+fn date_text(days: u64) -> String {
+    const MONTHS: [&str; 12] = [
+        "January",
+        "February",
+        "March",
+        "April",
+        "May",
+        "June",
+        "July",
+        "August",
+        "September",
+        "October",
+        "November",
+        "December",
+    ];
+    // The civil-from-days method: count in 400-year cycles that start on 1 March.
+    let z = days + 719_468;
+    let (era, day_of_era) = (z / 146_097, z % 146_097);
+    let year_of_era =
+        (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+    let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+    let shifted_month = (5 * day_of_year + 2) / 153;
+    let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+    let month = if shifted_month < 10 {
+        shifted_month + 3
+    } else {
+        shifted_month - 9
+    };
+    let year = year_of_era + era * 400 + u64::from(month <= 2);
+    format!("{day} {} {year}", MONTHS[month as usize - 1])
 }
 
 /// The icon (and name/version) Windows shows for MixerCraft.exe in Explorer, the taskbar and Alt-Tab.

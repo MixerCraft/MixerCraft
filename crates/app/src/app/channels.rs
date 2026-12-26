@@ -11,6 +11,7 @@ impl MixerCraft {
             .filter_map(|l| match l {
                 Target::Session(id) => self.sessions.iter().find(|s| s.id == *id).map(|s| s.muted),
                 Target::Device(id) => self.devices.iter().find(|d| d.id == *id).map(|d| d.muted),
+                Target::Monitor(id) => self.monitors.get(id).map(|m| m.dimmed()),
                 Target::Plugin {
                     plugin_id,
                     assignment_id,
@@ -247,6 +248,10 @@ impl MixerCraft {
                 .audio
                 .set_device_volume(id, volume)
                 .map_err(|e| e.to_string()),
+            Target::Monitor(id) => {
+                self.monitors.set(id, volume);
+                Ok(())
+            }
             Target::Plugin {
                 plugin_id,
                 assignment_id,
@@ -271,6 +276,11 @@ impl MixerCraft {
                 .audio
                 .set_device_mute(id, muted)
                 .map_err(|e| e.to_string()),
+            // A monitor has no mute, so "muted" means turned right down until it is unmuted.
+            Target::Monitor(id) => {
+                self.monitors.set_dimmed(id, muted);
+                Ok(())
+            }
             Target::Plugin {
                 plugin_id,
                 assignment_id,
@@ -363,9 +373,8 @@ impl MixerCraft {
                     && self.active_gestures(&base).is_empty()
                 {
                     // Everything the button is set to do, top to bottom.
-                    for (row, action) in self.button_actions(&base).into_iter().enumerate() {
-                        self.perform_keyed(&action, &format!("{base}#{row}"));
-                    }
+                    let steps = self.button_actions(&base);
+                    self.run_steps(&base, steps);
                 }
             }
             Command::GenericEdge { control, down } => self.on_generic_edge(control, down),
@@ -411,6 +420,10 @@ impl MixerCraft {
                             self.device_peaks.get(&d.id).copied().unwrap_or([0.0; 2]),
                         )
                     }),
+                    Target::Monitor(id) => self
+                        .monitors
+                        .get(id)
+                        .map(|m| (m.brightness, m.dimmed(), true, [0.0; 2])),
                     Target::Plugin {
                         plugin_id,
                         assignment_id,

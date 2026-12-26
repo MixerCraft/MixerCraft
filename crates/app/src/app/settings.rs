@@ -132,6 +132,33 @@ impl MixerCraft {
     /// The General tab.
     pub(super) fn general_settings(&mut self, ui: &mut egui::Ui, pal: &Palette) {
         self.update_settings(ui, pal);
+        card(ui, pal, "Shortcut", |ui| {
+            let there = crate::shortcuts::in_start_menu();
+            let mut outcome = None;
+            ui.horizontal(|ui| {
+                if ui.button("Add to Start menu").clicked() {
+                    outcome = Some((crate::shortcuts::add(), "Added to the Start menu"));
+                }
+                if there && ui.button("Remove from Start menu").clicked() {
+                    outcome = Some((crate::shortcuts::remove(), "Removed from the Start menu"));
+                }
+            });
+            note(
+                ui,
+                pal,
+                if there {
+                    "MixerCraft is in your Start menu. If you move its folder, add it again."
+                } else {
+                    "Find MixerCraft by opening Start and typing its name."
+                },
+            );
+            match outcome {
+                Some((Ok(()), done)) => self.notify(done.into()),
+                Some((Err(e), _)) => self.notify(e),
+                None => {}
+            }
+        });
+
         card(ui, pal, "Folders", |ui| {
             ui.label(RichText::new("Everything MixerCraft stores is beside the program, so the install is portable.").small().color(pal.muted));
             let rows = [

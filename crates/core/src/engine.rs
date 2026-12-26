@@ -23,6 +23,8 @@ pub enum Target {
     Session(String),
     /// An audio endpoint, by device id.
     Device(String),
+    /// A monitor's brightness, by the id the app gives it (`display1`).
+    Monitor(String),
     /// A plugin-provided entry (see `mixercraft-plugin-host`).
     Plugin {
         plugin_id: String,

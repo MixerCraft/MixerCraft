@@ -103,6 +103,22 @@ impl MixerCraft {
                     false,
                 ),
             },
+            Target::Monitor(id) => match self.monitors.get(id) {
+                Some(m) => e(
+                    m.name.clone(),
+                    "brightness".into(),
+                    IconKind::Monitor,
+                    None,
+                    true,
+                ),
+                None => e(
+                    "Monitor".into(),
+                    "not connected".into(),
+                    IconKind::Monitor,
+                    None,
+                    false,
+                ),
+            },
             Target::Plugin {
                 plugin_id,
                 assignment_id,
@@ -134,16 +150,10 @@ impl MixerCraft {
     pub(super) fn picker_sections(&self) -> Vec<Section<Target>> {
         let mut apps: Vec<&SessionInfo> = self.sessions.iter().collect();
         apps.sort_by_key(|s| (s.id == "system sounds", s.name.to_lowercase()));
-        let is_virtual = |name: &str| {
-            let n = name.to_lowercase();
-            ["cable", "virtual", "voicemeeter", "vb-audio", "vac "]
-                .iter()
-                .any(|k| n.contains(k))
-        };
         let device_entries = |flow: Flow, virt: bool| -> Vec<Entry<Target>> {
             self.devices
                 .iter()
-                .filter(|d| d.flow == flow && is_virtual(&d.name) == virt)
+                .filter(|d| d.flow == flow && is_virtual_device(&d.name) == virt)
                 .map(|d| self.entry_for(&Target::Device(d.id.clone())))
                 .collect()
         };
@@ -182,6 +192,18 @@ impl MixerCraft {
             places: None,
             entries: device_entries(Flow::Output, false),
         });
+        if !self.monitors.all().is_empty() {
+            sections.push(Section {
+                title: "Monitor brightness".into(),
+                places: None,
+                entries: self
+                    .monitors
+                    .all()
+                    .iter()
+                    .map(|m| self.entry_for(&Target::Monitor(m.id.clone())))
+                    .collect(),
+            });
+        }
         // Anything chosen earlier that isn't running now stays listed, so it can be un-ticked.
         let missing: Vec<Entry<Target>> = self
             .engine
@@ -714,4 +736,12 @@ impl MixerCraft {
             ui.data_mut(|d| d.insert_temp(height_id, inner_h));
         }
     }
+}
+
+/// Whether a device is a virtual cable rather than something with a plug.
+pub(super) fn is_virtual_device(name: &str) -> bool {
+    let n = name.to_lowercase();
+    ["cable", "virtual", "voicemeeter", "vb-audio", "vac "]
+        .iter()
+        .any(|k| n.contains(k))
 }
