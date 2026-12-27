@@ -63,3 +63,7 @@ between that and voice activity, and tells you in the Status line if no key is s
 - **It worked and stopped:** press **Reconnect**. After a Discord update, restart the plugin.
 - **No person faders:** you need to be in a voice channel. Leave and rejoin, or press **Reconnect**, if they are missing.
 - **Voice settings stop following Discord:** Discord locks voice settings while a plugin is controlling them, so changes made in Discord's own settings can be overridden until you press **Reconnect**.
+- **Noise reduction keeps turning itself off:** once a plugin has changed a voice setting, Discord keeps separate voice
+  settings for it and switches to them when the plugin connects. Set **Noise reduction** on the plugin's **Discord** tab
+  to what you want, or turn the plugin off to change the setting in Discord itself.
+- **Something else:** the **Log** tab says what went wrong. Set **Detail** to *Detailed* for the technical details.

@@ -16,6 +16,11 @@ pub(super) struct View {
     dirty: Option<Instant>,
 }
 
+/// What the "Make default" job does, shown under the Groups tab's list of jobs.
+const MAKE_DEFAULT_TIP: &str = "Make default: on a speaker or microphone channel, the button makes \
+    that device the one Windows uses, and its light shows that it is. On an app channel the button \
+    does nothing.";
+
 impl MixerCraft {
     /// Note that the loaded profile changed and needs saving.
     pub(super) fn mark_dirty(&mut self) {
@@ -854,11 +859,13 @@ impl MixerCraft {
                             multi_select(ui, "assign_i", &with_auto, &mut g.assign_indicators);
                         ui.end_row();
 
-                        ui.label("Run");
+                        ui.label("Make default").on_hover_text(MAKE_DEFAULT_TIP);
                         changed |= multi_select(ui, "run", &buttons, &mut g.run);
                         changed |= multi_select(ui, "run_i", &with_auto, &mut g.run_indicators);
                         ui.end_row();
                     });
+                ui.add_space(8.0);
+                ui.label(RichText::new(MAKE_DEFAULT_TIP).small().weak());
             });
             if changed {
                 let at = self.sel_group;
@@ -921,9 +928,9 @@ impl MixerCraft {
                     light_row(
                         ui,
                         &pal,
-                        "Run buttons",
+                        "Make default buttons",
                         &mut lights.run,
-                        "lit while running",
+                        "lit while it is the default",
                     );
                 }
                 light_row(

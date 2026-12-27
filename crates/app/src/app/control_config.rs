@@ -148,7 +148,7 @@ impl MixerCraft {
         for (label, ids) in [
             (switch, &group.mute),
             ("Assign button", &group.assign),
-            ("Run button", &group.run),
+            ("Make default button", &group.run),
         ] {
             if let Some(id) = first(profile, ids, false) {
                 tabs.push((label.to_string(), id.clone(), false));
@@ -360,6 +360,7 @@ impl MixerCraft {
             live.muted = muted;
             live.running = running;
             live.assigned = *self.engine.target(g) != Target::Unassigned;
+            live.device = matches!(self.engine.target(g), Target::Device(_));
             live.hardware = self.engine.hardware_fader(g).map(|h| h.0);
             live.position = self.engine.fader_position(g);
         }
@@ -380,6 +381,7 @@ pub(super) struct Live {
     position: Option<f32>,
     muted: bool,
     running: bool,
+    device: bool,
     assigned: bool,
     last_midi: Option<String>,
 }
@@ -575,7 +577,11 @@ fn button_tab(
                             "Channel: {}{}{}",
                             if live.assigned { "assigned" } else { "not assigned" },
                             if live.muted { muted_word } else { "" },
-                            if live.running { ", running" } else { "" },
+                            match (live.running, live.device) {
+                                (true, true) => ", the Windows default",
+                                (true, false) => ", running",
+                                (false, _) => "",
+                            },
                         ))
                         .small()
                         .color(pal.muted),

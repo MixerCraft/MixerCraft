@@ -2077,6 +2077,14 @@ fn a_closed_app_can_be_adjusted_and_gets_the_settings_when_it_starts() {
     let (volume, muted, ..) = app.engine.view(0);
     assert!((volume - 0.3).abs() < 0.01 && muted, "{volume} {muted}");
     assert!(app.last_error.is_none(), "a closed app is not an error");
+    // The controller's ring still shows the level: something on channel one is lit.
+    let lit = |app: &MixerCraft| {
+        let lights = app.engine.feedback();
+        lights.iter().filter(|f| f.0.raw() > 0).count()
+    };
+    let with_level = lit(&app);
+    app.engine.set_held(0, false);
+    assert!(lit(&app) < with_level, "the closed app's lights were on");
     // It starts, loud and unmuted, and is brought into line.
     hear(&mut app, &ctx, MockBackend::default());
     let (volume, muted) = session(&mut app, "discord.exe");
@@ -2252,5 +2260,286 @@ fn a_button_can_have_several_steps_from_one_plugin() {
     };
     let steps = [step("mute"), step("deafen")];
     assert!(app.taken_slots(&steps, 2).is_empty());
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn the_strips_resize_and_have_a_window_of_their_own() {
+    let (mut app, root) = app("strips");
+    let ctx = egui::Context::default();
+    app.page = Page::Mixer;
+    frames(&mut app, &ctx, 3);
+
+    app.set_mixer_zoom(500.0);
+    assert_eq!(app.mixer_scale(), 2.0, "the size is kept within its limits");
+    app.set_mixer_zoom(150.0);
+    frames(&mut app, &ctx, 3);
+    assert_eq!(app.store.get().general.mixer_zoom, 150);
+
+    for wrap in [false, true] {
+        app.store.update(|p| p.general.wrap_mixer = wrap);
+        app.show_strips_only(&ctx);
+        frames(&mut app, &ctx, 4);
+        assert!(app.strips.on);
+        assert!(
+            app.strips.strip_h > 300.0,
+            "the window is sized to the strips"
+        );
+        app.show_full_window(&ctx);
+        frames(&mut app, &ctx, 2);
+        assert!(!app.strips.on);
+        assert_eq!(app.mixer_scale(), 1.5, "the size is the same in both views");
+    }
+
+    // Going to another page brings the whole window back.
+    app.show_strips_only(&ctx);
+    app.page = Page::Settings;
+    frames(&mut app, &ctx, 2);
+    assert!(!app.strips.on);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+/// Run frames in a window of `size`, resizing it whenever the program asks; returns the last size.
+fn follow(app: &mut MixerCraft, ctx: &egui::Context, mut size: egui::Vec2) -> egui::Vec2 {
+    for _ in 0..8 {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, size)),
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            app.logic_pass(ui.ctx());
+            app.draw(ui);
+        });
+        out.textures_delta.clear();
+        for view in out.viewport_output.values() {
+            for command in &view.commands {
+                if let egui::ViewportCommand::InnerSize(asked) = command {
+                    size = *asked;
+                }
+            }
+        }
+    }
+    size
+}
+
+#[test]
+fn the_strips_window_opens_with_nothing_to_scroll_up_and_down() {
+    let (mut app, root) = app("strips-fit");
+    let ctx = egui::Context::default();
+    app.page = Page::Mixer;
+    for wrap in [false, true] {
+        for percent in [60.0, 100.0, 160.0] {
+            app.store.update(|p| p.general.wrap_mixer = wrap);
+            app.set_mixer_zoom(percent);
+            let full = egui::vec2(1100.0, 700.0);
+            follow(&mut app, &ctx, full);
+            app.show_strips_only(&ctx);
+            let size = follow(&mut app, &ctx, full);
+            let (content, space) = app.strips.drawn;
+            assert!(
+                content <= space + 0.5,
+                "wrap {wrap} at {percent}%: {content} in {space}, window {size:?}"
+            );
+            assert!(space - content < 40.0, "no big gap under the strips");
+            app.show_full_window(&ctx);
+        }
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn the_pin_applies_to_the_strips_window_only() {
+    let (mut app, root) = app("pin");
+    let ctx = egui::Context::default();
+    app.store.update(|p| p.general.strips_on_top = true);
+    let level = |app: &mut MixerCraft, strips: bool| {
+        let mut out = ctx.run_ui(Default::default(), |ui| {
+            if strips {
+                app.show_strips_only(ui.ctx());
+            } else {
+                app.show_full_window(ui.ctx());
+            }
+        });
+        out.textures_delta.clear();
+        out.viewport_output
+            .values()
+            .flat_map(|v| &v.commands)
+            .find_map(|c| match c {
+                egui::ViewportCommand::WindowLevel(level) => Some(*level),
+                _ => None,
+            })
+    };
+    assert_eq!(level(&mut app, true), Some(egui::WindowLevel::AlwaysOnTop));
+    assert_eq!(level(&mut app, false), Some(egui::WindowLevel::Normal));
+    assert_eq!(
+        level(&mut app, true),
+        Some(egui::WindowLevel::AlwaysOnTop),
+        "it comes back as it was left"
+    );
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn ctrl_and_the_wheel_resize_the_strips_in_the_full_window() {
+    let (mut app, root) = app("wheel");
+    let ctx = egui::Context::default();
+    app.page = Page::Mixer;
+    // One frame with the pointer at `at` and the wheel turned by `notches` with Ctrl held.
+    let turn = |app: &mut MixerCraft, at: egui::Pos2, notches: f32| {
+        let modifiers = egui::Modifiers {
+            ctrl: true,
+            command: true,
+            ..Default::default()
+        };
+        let mut events = vec![
+            egui::Event::ModifiersChanged(modifiers),
+            egui::Event::PointerMoved(at),
+        ];
+        if notches != 0.0 {
+            events.push(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                delta: egui::vec2(0.0, notches),
+                phase: egui::TouchPhase::Move,
+                source: egui::MouseWheelSource::Unknown,
+                modifiers,
+            });
+        }
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1100.0, 700.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            app.logic_pass(ui.ctx());
+            app.draw(ui);
+        });
+        out.textures_delta.clear();
+    };
+    // Over a strip, at the usual size and again once enlarged.
+    let over = egui::pos2(300.0, 300.0);
+    for _ in 0..2 {
+        turn(&mut app, over, 0.0);
+        turn(&mut app, over, 0.0);
+        let before = app.mixer_scale();
+        turn(&mut app, over, 3.0);
+        for _ in 0..10 {
+            turn(&mut app, over, 0.0);
+        }
+        assert!(app.mixer_scale() > before, "bigger than {before}");
+    }
+    let bigger = app.mixer_scale();
+    turn(&mut app, over, -3.0);
+    for _ in 0..10 {
+        turn(&mut app, over, 0.0);
+    }
+    assert!(app.mixer_scale() < bigger, "and smaller again");
+    // Not over the strips (the menu down the left): nothing happens.
+    let menu = egui::pos2(40.0, 300.0);
+    turn(&mut app, menu, 0.0);
+    turn(&mut app, menu, 0.0);
+    let before = app.mixer_scale();
+    turn(&mut app, menu, 3.0);
+    for _ in 0..10 {
+        turn(&mut app, menu, 0.0);
+    }
+    assert_eq!(app.mixer_scale(), before);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn whatever_is_set_while_an_app_is_closed_shows_on_the_controller_and_is_applied() {
+    let (mut app, root) = app("closed-lights");
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, 2);
+    let target = Target::Session("discord.exe".into());
+    app.engine.set_target(0, target.clone());
+    hear(&mut app, &ctx, MockBackend::without("discord.exe"));
+    // What the controller's lights are told, channel by channel.
+    let lights = |app: &MixerCraft| -> Vec<u16> {
+        app.engine.feedback().iter().map(|f| f.0.raw()).collect()
+    };
+    let fader = |app: &mut MixerCraft, ctx: &egui::Context, volume| {
+        app.apply(Command::SetVolume {
+            group: 0,
+            target: Target::Session("discord.exe".into()),
+            volume,
+        });
+        frames(app, ctx, 2);
+    };
+    // The lights follow every change, not just what was there when the app closed.
+    fader(&mut app, &ctx, 0.2);
+    let low = lights(&app);
+    fader(&mut app, &ctx, 0.9);
+    assert_ne!(lights(&app), low, "the ring moved with the fader");
+
+    // A spare button's steps are remembered the same way.
+    let step = |app: &mut MixerCraft, ctx: &egui::Context, action| {
+        app.perform(&action);
+        frames(app, ctx, 2);
+    };
+    let name = encode(&target);
+    let before = lights(&app);
+    step(
+        &mut app,
+        &ctx,
+        Action::SetLevel {
+            target: name.clone(),
+            percent: 40,
+        },
+    );
+    step(
+        &mut app,
+        &ctx,
+        Action::Mute {
+            target: name,
+            how: MuteHow::Toggle,
+        },
+    );
+    assert!(app.last_error.is_none(), "{:?}", app.last_error);
+    assert_ne!(lights(&app), before);
+    let (volume, muted, ..) = app.engine.view(0);
+    assert!((volume - 0.4).abs() < 0.01 && muted, "{volume} {muted}");
+
+    hear(&mut app, &ctx, MockBackend::default());
+    let (volume, muted) = session(&mut app, "discord.exe");
+    assert!((volume - 0.4).abs() < 0.01 && muted, "{volume} {muted}");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn every_plugin_has_a_log_of_its_own_that_starts_at_information() {
+    let (mut app, root) = app("plugin-log");
+    let ctx = egui::Context::default();
+    app.page = Page::Plugins;
+    app.plugin_tab = PluginTab::Log;
+    for i in 0..app.plugins.len() {
+        app.plugin_sel = i;
+        let path = app.plugins[i].log.path().map(Path::to_path_buf).unwrap();
+        assert!(path.starts_with(&app.paths.logs), "{}", path.display());
+        app.plugins[i].record(crate::logger::Level::Info, "hello");
+        app.plugins[i].record(crate::logger::Level::Debug, "a detail");
+        app.plugins[i].record(crate::logger::Level::Error, "Error: no\n    at x (y.js:1)");
+        frames(&mut app, &ctx, 3);
+        assert_eq!(
+            app.plugins[i].log.text(),
+            "[info] hello\n[error] Error: no\n"
+        );
+        assert!(std::fs::read_to_string(&path).unwrap().contains("hello"));
+    }
+    // A choice made on the tab is remembered and used.
+    let id = app.plugins[0].id().to_string();
+    app.store.update(|p| {
+        let choice = crate::prefs::PluginLogPrefs {
+            enabled: false,
+            level: "trace".into(),
+        };
+        p.plugins.logs.insert(id, choice);
+    });
+    app.apply_plugin_log(0);
+    app.plugins[0].record(crate::logger::Level::Error, "not kept");
+    assert!(!app.plugins[0].log.text().contains("not kept"));
     let _ = std::fs::remove_dir_all(root);
 }

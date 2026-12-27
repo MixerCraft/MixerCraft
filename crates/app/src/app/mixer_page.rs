@@ -400,6 +400,7 @@ impl MixerCraft {
     /// Draw the Mixer page.
     pub(super) fn mixer_page(&mut self, ui: &mut egui::Ui) {
         let pal = self.style.palette.clone();
+        let mut strips_only = false;
         ui.horizontal(|ui| {
             ui.heading("Mixer");
             ui.add_space(4.0);
@@ -424,7 +425,20 @@ impl MixerCraft {
             {
                 self.store.update(|p| p.general.wrap_mixer = wrap);
             }
+            if !self.profiles.is_empty() && !self.engine.profile().groups.is_empty() {
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    strips_only = super::strips_view::view_button(
+                        ui,
+                        &self.style.palette,
+                        super::strips_view::ViewIcon::Strips,
+                        "Strips only: shrink the window to just the channels, for a corner of the screen or a touch screen",
+                    );
+                });
+            }
         });
+        if strips_only {
+            self.show_strips_only(ui.ctx());
+        }
         ui.separator();
         if self.profiles.is_empty() {
             self.no_profile_prompt(ui);
@@ -438,6 +452,13 @@ impl MixerCraft {
                     .color(pal.muted),
             );
         }
+        self.strips_area(ui);
+    }
+
+    /// The channel strips at their chosen size, in one scrolling row or wrapped onto several.
+    pub(super) fn strips_area(&mut self, ui: &mut egui::Ui) {
+        let groups = self.engine.profile().groups.len();
+        let scale = self.mixer_scale();
         let wrap = self.store.get().general.wrap_mixer;
         let mut cmds: Vec<Command> = Vec::new();
         let area = if wrap {
@@ -445,36 +466,48 @@ impl MixerCraft {
         } else {
             egui::ScrollArea::both()
         };
-        area.auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing = egui::vec2(12.0, 12.0);
-            if wrap {
-                // As many channels per row as fit; the rest go on the next row. (Laid out by hand:
-                // egui's wrapping layout doesn't wrap a card made of nested layouts.)
-                let gap = ui.spacing().item_spacing.x;
-                let per_row = (((ui.available_width() + gap) / (STRIP_OUTER_W + gap)).floor()
-                    as usize)
-                    .max(1);
-                let rows: Vec<Vec<usize>> = (0..groups)
-                    .collect::<Vec<_>>()
-                    .chunks(per_row)
-                    .map(<[usize]>::to_vec)
-                    .collect();
-                for row in rows {
+        let shown = area.auto_shrink([false, false]).show(ui, |ui| {
+            super::zoom::scaled(ui, "mixer_zoom", scale, |ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(12.0, 12.0);
+                if wrap {
+                    // As many channels per row as fit; the rest go on the next row. (Laid out by hand:
+                    // egui's wrapping layout doesn't wrap a card made of nested layouts.)
+                    let gap = ui.spacing().item_spacing.x;
+                    let per_row = (((ui.available_width() + gap) / (STRIP_OUTER_W + gap)).floor()
+                        as usize)
+                        .max(1);
+                    let rows: Vec<Vec<usize>> = (0..groups)
+                        .collect::<Vec<_>>()
+                        .chunks(per_row)
+                        .map(<[usize]>::to_vec)
+                        .collect();
+                    for row in rows {
+                        ui.horizontal_top(|ui| {
+                            for g in row {
+                                self.strip(ui, g, &mut cmds);
+                            }
+                        });
+                    }
+                } else {
+                    // One row; scroll sideways when the channels don't fit.
                     ui.horizontal_top(|ui| {
-                        for g in row {
+                        for g in 0..groups {
                             self.strip(ui, g, &mut cmds);
                         }
                     });
                 }
-            } else {
-                // One row; scroll sideways when the channels don't fit.
-                ui.horizontal_top(|ui| {
-                    for g in 0..groups {
-                        self.strip(ui, g, &mut cmds);
-                    }
-                });
-            }
+            });
         });
+        self.strips.top = shown.inner_rect.top();
+        #[cfg(test)]
+        {
+            self.strips.drawn = (shown.content_size.y, shown.inner_rect.height());
+        }
+        // Pinching on a touch screen, or Ctrl and the mouse wheel, sizes the strips too.
+        let pinch = ui.input(|i| i.zoom_delta());
+        if pinch != 1.0 && ui.rect_contains_pointer(shown.inner_rect) {
+            self.set_mixer_zoom(self.mixer_scale() * 100.0 * pinch);
+        }
         for c in cmds {
             self.apply(c);
         }
@@ -757,6 +790,7 @@ impl MixerCraft {
             channel::state_light(ui, card.response.rect, state);
         }
         let inner_h = card.response.rect.height() - STRIP_MARGIN * 2.0 - 2.0;
+        self.strips.strip_h = self.strips.strip_h.max(card.response.rect.height());
         if inner_h > min_h + 0.5 {
             ui.data_mut(|d| d.insert_temp(height_id, inner_h));
         }

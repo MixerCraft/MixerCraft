@@ -100,10 +100,23 @@ class Controller {
     try {
       await this.bootstrap(clientId.trim(), clientSecret.trim());
     } catch (err) {
-      console.error(err);
       const keep = this.status;
+      this.report(keep, err);
       await this.disconnect(/^(Disconnected|Authorisation)/.test(keep) ? keep : "Disconnected");
     }
+  }
+
+  /** Say in plain words why connecting failed, once, with the technical details under it. */
+  report(status, err) {
+    const why = status === NOT_RUNNING
+      ? "Couldn't connect to Discord. Check that the Discord app is running, then press Reconnect."
+      : /^Authorisation/.test(status)
+        ? "Couldn't log in to Discord: authorisation was declined or failed. Press Reconnect to try again."
+        : "Couldn't connect to Discord.";
+    // Retries while Discord is closed would otherwise say the same thing every few seconds.
+    if (why === this.reported) return;
+    this.reported = why;
+    console.error(`${why}\nDetails: ${err?.stack ?? err}`);
   }
 
   async connectPresence() {
@@ -143,7 +156,6 @@ class Controller {
       try {
         await rpc.login({ clientId, clientSecret, scopes: SCOPES, redirectUri: "http://localhost/" });
       } catch (err) {
-        console.error(err);
         this.setStatus("Authorisation was declined or failed; press Reconnect to try again.");
         throw err;
       }
@@ -161,6 +173,7 @@ class Controller {
     this.makeControls();
     await this.sync(this.settings);
     this.setStatus("Connected");
+    this.reported = null;
     this.timer = setInterval(() => void this.sync().catch(() => {}), 30_000);
 
     // Voice channel (for per-person faders). Optional: failing here never takes the rest down.

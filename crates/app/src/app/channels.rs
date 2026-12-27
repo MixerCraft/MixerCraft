@@ -555,6 +555,7 @@ impl MixerCraft {
                     pos
                 }
             };
+            let held_settings = held.is_some();
             let m = if active {
                 live.iter().all(|l| l.1)
             } else {
@@ -582,6 +583,8 @@ impl MixerCraft {
             }
             self.meters[g] = if m { [0.0; 2] } else { levels };
             self.engine.set_active(g, active);
+            // A closed app's channel still shows its volume and mute on the controller.
+            self.engine.set_held(g, held_settings);
         }
         // A spare button's LED is lit while it has an action it can carry out.
         let lit: Vec<(usize, bool)> = self

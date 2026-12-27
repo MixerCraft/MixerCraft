@@ -262,6 +262,7 @@ pub struct MixerCraft {
     last_activity: Option<Instant>,
     /// A new window size waiting to be saved (width, height, when it was first seen).
     size_pending: Option<(u32, u32, Instant)>,
+    strips: strips_view::StripsView,
     /// Soundboard playback and recording.
     sound: mixercraft_sound::SoundEngine,
     /// The virtual microphone set-up last given to the sound engine.
@@ -437,6 +438,7 @@ mod control_config;
 mod devices;
 mod held;
 mod mixer_page;
+mod plugin_log_tab;
 mod plugin_page;
 mod plugin_store;
 mod plugin_updates;
@@ -446,7 +448,9 @@ mod shell;
 mod solo;
 mod sound_editor;
 mod store_page;
+mod strips_view;
 mod updates;
+mod zoom;
 
 impl MixerCraft {
     /// Load the settings, profiles and plugins and open the devices.
@@ -559,6 +563,7 @@ impl MixerCraft {
             activity: VecDeque::new(),
             last_activity: None,
             size_pending: None,
+            strips: Default::default(),
             sound: mixercraft_sound::SoundEngine::new(),
             routed: mixercraft_sound::MicRoute::default(),
             gestures: Gestures::default(),
@@ -669,7 +674,8 @@ impl MixerCraft {
             )
         });
         let Some(r) = rect else { return };
-        if max || min || r.width() < 400.0 || r.height() < 300.0 {
+        // The strips-only window is not the size to open at next time.
+        if self.strips.on || max || min || r.width() < 400.0 || r.height() < 300.0 {
             return;
         }
         let (w, h) = (r.width().round() as u32, r.height().round() as u32);
@@ -805,9 +811,30 @@ impl MixerCraft {
         }
     }
 
+    /// The pop-ups and dialogs that can be open over any view.
+    fn dialogs(&mut self, ui: &mut egui::Ui) {
+        self.confirm_delete_modal(ui);
+        self.confirm_plugin_delete_modal(ui);
+        self.control_config_window(ui);
+        self.sound_editor_window(ui);
+        self.midi_mixer_import_window(ui);
+        self.update_window(ui);
+        self.about_window(ui);
+        self.plugin_update_window(ui);
+    }
+
     /// Draw the whole window.
     fn draw(&mut self, ui: &mut egui::Ui) {
         let pal = self.style.palette.clone();
+        // Leaving the mixer (the mouse's back button, say) brings the whole window back.
+        if self.strips.on && self.page != Page::Mixer {
+            self.show_full_window(ui.ctx());
+        }
+        if self.strips.on {
+            self.strips_only_page(ui);
+            self.dialogs(ui);
+            return;
+        }
         egui::Panel::left("rail")
             .exact_size(92.0)
             .resizable(false)
@@ -866,14 +893,7 @@ impl MixerCraft {
                 Page::Plugins => side_scroll(ui, "plugins", 600.0, |ui| self.plugins_page(ui)),
                 Page::Settings => self.settings_page(ui),
             });
-        self.confirm_delete_modal(ui);
-        self.confirm_plugin_delete_modal(ui);
-        self.control_config_window(ui);
-        self.sound_editor_window(ui);
-        self.midi_mixer_import_window(ui);
-        self.update_window(ui);
-        self.about_window(ui);
-        self.plugin_update_window(ui);
+        self.dialogs(ui);
         if self.first_frame {
             self.first_frame = false;
             diag::step("first frame drawn");
@@ -1105,14 +1125,10 @@ impl MixerCraft {
             ui.spacing_mut().item_spacing.x = 6.0;
             // The version takes the right-hand corner first; the rest fills what is left.
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let version = egui::Button::new(
-                    RichText::new(format!("v{}", crate::update::CURRENT))
-                        .small()
-                        .color(pal.muted),
-                )
-                .frame(false);
-                if ui
-                    .add(version)
+                // As tall as the size slider from the start, so everything sits on one line.
+                ui.set_min_height(20.0);
+                let version = format!("v{}", crate::update::CURRENT);
+                if strips_view::status_word(ui, &version, pal.muted, 0.0)
                     .on_hover_cursor(egui::CursorIcon::PointingHand)
                     .on_hover_text("About MixerCraft")
                     .clicked()
@@ -1120,6 +1136,10 @@ impl MixerCraft {
                     self.about_open = true;
                 }
                 ui.add_space(10.0);
+                if self.page == Page::Mixer {
+                    self.zoom_control(ui);
+                    ui.add_space(10.0);
+                }
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                     ui.label(
                         RichText::new(format!("Profile  {}", self.engine.profile().name))
@@ -1309,6 +1329,34 @@ fn copy_dir_all(from: &Path, to: &Path) -> std::io::Result<()> {
         }
     }
     Ok(())
+}
+
+/// Open a file in whatever Windows opens it with.
+fn open_file(path: &Path) {
+    #[cfg(windows)]
+    {
+        let _ = std::process::Command::new("explorer").arg(path).spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+    }
+}
+
+/// Open the folder a file is in, with the file picked out.
+fn show_in_folder(path: &Path) {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        // Explorer wants the quotes round the path only, not round the whole option.
+        let _ = std::process::Command::new("explorer")
+            .raw_arg(format!("/select,\"{}\"", path.display()))
+            .spawn();
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = path;
+    }
 }
 
 /// Open a folder in Explorer.

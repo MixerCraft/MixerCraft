@@ -1,6 +1,8 @@
 //! App-side state for each installed plugin: process, assignments it published, logs, stats.
 
+use crate::logger::Level;
 use crate::picker::{self, Place};
+use crate::plugin_log::{self, PluginLog};
 use mixercraft_core::profile::KnobRole;
 use mixercraft_plugin_host::manifest::SettingKind;
 use mixercraft_plugin_host::protocol::{StripButton, StripStyle};
@@ -8,12 +10,9 @@ use mixercraft_plugin_host::{
     AmountSpec, ButtonKind, IndicatorKind, InstalledPlugin, PluginEvent, PluginProcess, ToPlugin,
 };
 use serde_json::Value;
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::time::{Duration, Instant};
-
-/// How many of a plugin's log lines are kept.
-const MAX_LOG_LINES: usize = 500;
 
 /// Whether a plugin is running.
 #[derive(Debug, Clone, PartialEq)]
@@ -69,7 +68,7 @@ pub struct PluginEntry {
     pub installed: InstalledPlugin,
     /// Found in MIDI Mixer's own plugin folder (read-only for us).
     pub state: RunState,
-    pub logs: VecDeque<(String, String)>,
+    pub log: PluginLog,
     pub stats: Stats,
     pub started: Option<Instant>,
     pub assignments: BTreeMap<String, PluginAssignment>,
@@ -100,7 +99,7 @@ impl PluginEntry {
         Self {
             installed,
             state: RunState::Stopped,
-            logs: VecDeque::new(),
+            log: PluginLog::default(),
             stats: Stats::default(),
             started: None,
             assignments: BTreeMap::new(),
@@ -216,6 +215,17 @@ impl PluginEntry {
             return;
         }
         self.settings_changed = false;
+        let settings = &self.installed.manifest.settings;
+        self.log.set_secrets(
+            values
+                .iter()
+                .filter(|(k, _)| {
+                    settings
+                        .iter()
+                        .any(|(key, def)| key == *k && def.kind == SettingKind::Password)
+                })
+                .map(|(_, v)| v.clone()),
+        );
         match PluginProcess::spawn(
             node,
             &self.installed,
@@ -226,11 +236,11 @@ impl PluginEntry {
                 self.process = Some(p);
                 self.state = RunState::Running;
                 self.started = Some(Instant::now());
-                self.log("info", "plugin started");
+                self.record(Level::Info, "plugin started");
             }
             Err(e) => {
                 self.state = RunState::Failed(e.to_string());
-                self.log("error", &e.to_string());
+                self.record(Level::Error, &e.to_string());
             }
         }
     }
@@ -250,23 +260,35 @@ impl PluginEntry {
         if self.state == RunState::Running {
             self.state = RunState::Stopped;
         }
-        self.log("info", "plugin stopped");
+        self.record(Level::Info, "plugin stopped");
     }
 
-    /// Keep a line from the plugin.
-    pub fn log(&mut self, level: &str, message: &str) {
-        if self.logs.len() >= MAX_LOG_LINES {
-            self.logs.pop_front();
-        }
-        self.logs
-            .push_back((level.to_string(), message.to_string()));
-        // The plugin's own lines are at Detailed level in the program log, apart from problems.
-        let lvl = match level {
-            "error" => crate::logger::Level::Error,
-            "warn" => crate::logger::Level::Warn,
-            _ => crate::logger::Level::Debug,
+    /// Keep a line from the plugin, or about its starting and stopping.
+    pub fn record(&mut self, level: Level, message: &str) {
+        self.log.add(level, message);
+        // In MixerCraft's own log these are Detailed, apart from problems.
+        let lvl = if level <= Level::Warn {
+            level
+        } else {
+            Level::Debug
         };
         crate::log_at!(lvl, "Plugin {}: {message}", self.installed.manifest.id);
+    }
+
+    /// Note something that passed between MixerCraft and the plugin, in the plugin's log only.
+    /// The text is built only if the log's level asks for it.
+    fn note(&mut self, level: Level, text: impl FnOnce() -> String) {
+        if self.log.wants(level) {
+            self.log.add(level, &text());
+        }
+    }
+
+    /// Send the plugin something the user did.
+    fn tell(&mut self, message: ToPlugin, level: Level, what: impl FnOnce() -> String) {
+        if let Some(p) = self.process.as_ref() {
+            let _ = p.send(&message);
+            self.note(level, what);
+        }
     }
 
     /// Drain plugin events into state. Returns notification texts to show the user.
@@ -278,14 +300,22 @@ impl PluginEntry {
         let mut notes = Vec::new();
         for ev in p.poll() {
             match ev {
-                PluginEvent::Log { level, message } => self.log(&level, &message),
+                PluginEvent::Log { level, message } => {
+                    self.record(plugin_log::level_of(&level), &message);
+                }
                 PluginEvent::Notification(m) => {
+                    self.note(Level::Debug, || format!("Notification: {m}"));
                     notes.push(format!("{}: {m}", self.installed.manifest.name))
                 }
                 PluginEvent::Ready => {}
                 PluginEvent::AssignmentUpdated { id, name } => {
                     self.offered += 1;
                     let order = self.offered;
+                    if let Some(n) = &name
+                        && self.assignments.get(&id).is_none_or(|a| a.name != *n)
+                    {
+                        self.note(Level::Debug, || format!("Offers the channel {n}"));
+                    }
                     let a = self
                         .assignments
                         .entry(id)
@@ -302,6 +332,11 @@ impl PluginEntry {
                 PluginEvent::ButtonTypeUpdated { id, name } => {
                     self.offered += 1;
                     let order = self.offered;
+                    if let Some(n) = &name
+                        && self.button_types.get(&id).is_none_or(|b| b.name != *n)
+                    {
+                        self.note(Level::Debug, || format!("Offers the button action {n}"));
+                    }
                     let b = self.button_types.entry(id).or_insert_with(|| ButtonType {
                         order,
                         ..Default::default()
@@ -328,6 +363,7 @@ impl PluginEntry {
                     }
                 }
                 PluginEvent::Removed { id } => {
+                    self.note(Level::Debug, || format!("Took away {id}"));
                     self.strips.remove(&id);
                     self.assignments.remove(&id);
                     self.button_types.remove(&id);
@@ -355,6 +391,9 @@ impl PluginEntry {
                     indicator,
                     level,
                 } => {
+                    if indicator == IndicatorKind::Volume {
+                        self.note(Level::Trace, || format!("{id} is at {:.0}%", level * 100.0));
+                    }
                     if let Some(a) = self.assignments.get_mut(&id) {
                         match indicator {
                             IndicatorKind::Volume => a.volume = level,
@@ -383,6 +422,9 @@ impl PluginEntry {
                     self.screens.remove(&id);
                 }
                 PluginEvent::SettingsStatus { key, text } => {
+                    if self.status_text.get(&key) != Some(&text) {
+                        self.note(Level::Info, || format!("Status: {text}"));
+                    }
                     self.status_text.insert(key, text);
                 }
                 PluginEvent::Stats {
@@ -412,7 +454,7 @@ impl PluginEntry {
                         ))
                     };
                     let msg = format!("plugin exited ({code:?})");
-                    self.log("warn", &msg);
+                    self.record(Level::Warn, &msg);
                     break;
                 }
             }
@@ -422,13 +464,15 @@ impl PluginEntry {
 
     /// Tell the plugin what the user did on one of its screens.
     pub fn send_screen_event(&mut self, screen: &str, element: &str, value: Value) {
-        if let Some(p) = self.process.as_ref() {
-            let _ = p.send(&ToPlugin::ScreenEvent {
-                screen: screen.into(),
-                element: element.into(),
-                value,
-            });
-        }
+        let message = ToPlugin::ScreenEvent {
+            screen: screen.into(),
+            element: element.into(),
+            value,
+        };
+        // Not the value: a screen may ask for a password.
+        self.tell(message, Level::Debug, || {
+            format!("Sent: {element} used on the {screen} screen")
+        });
     }
 
     /// Forward a fader move, honouring the plugin's requested throttle. Keeps the local copy in
@@ -447,6 +491,8 @@ impl PluginEntry {
         let Some(p) = self.process.as_ref() else {
             return;
         };
+        let trace = self.log.wants(Level::Trace);
+        let mut sent = Vec::new();
         for (id, a) in &mut self.assignments {
             let wait = Duration::from_millis(u64::from(a.throttle_ms));
             if a.last_sent.is_some_and(|t| t.elapsed() < wait) {
@@ -458,38 +504,48 @@ impl PluginEntry {
                     id: id.clone(),
                     value,
                 });
+                if trace {
+                    sent.push(format!("Sent: {id} set to {:.0}%", value * 100.0));
+                }
             }
+        }
+        for line in sent {
+            self.log.add(Level::Trace, &line);
         }
     }
 
     /// Tell the plugin one of its buttons was pressed.
-    pub fn press(&self, id: &str, button: ButtonKind) {
-        if let Some(p) = &self.process {
-            let _ = p.send(&ToPlugin::Press {
-                id: id.into(),
-                button,
-            });
-        }
+    pub fn press(&mut self, id: &str, button: ButtonKind) {
+        let message = ToPlugin::Press {
+            id: id.into(),
+            button,
+        };
+        self.tell(message, Level::Debug, || {
+            format!("Sent: {} button for {id}", button.as_str())
+        });
     }
 
     /// Press one of the plugin's buttons; one that takes a number is given `amount`, or its default.
-    pub fn press_button(&self, id: &str, amount: Option<u16>) {
+    pub fn press_button(&mut self, id: &str, amount: Option<u16>) {
         let Some(spec) = self.button_types.get(id).and_then(|b| b.amount.as_ref()) else {
             return self.press(id, ButtonKind::Generic);
         };
-        if let Some(p) = &self.process {
-            let _ = p.send(&ToPlugin::ButtonAmount {
-                id: id.into(),
-                amount: amount.unwrap_or(spec.default).clamp(spec.min, spec.max),
-            });
-        }
+        let amount = amount.unwrap_or(spec.default).clamp(spec.min, spec.max);
+        let message = ToPlugin::ButtonAmount {
+            id: id.into(),
+            amount,
+        };
+        self.tell(message, Level::Debug, || {
+            format!("Sent: {id} button with {amount}")
+        });
     }
 
     /// Tell the plugin a button on its settings page was pressed.
-    pub fn settings_button(&self, key: &str) {
-        if let Some(p) = &self.process {
-            let _ = p.send(&ToPlugin::SettingsButton { key: key.into() });
-        }
+    pub fn settings_button(&mut self, key: &str) {
+        let message = ToPlugin::SettingsButton { key: key.into() };
+        self.tell(message, Level::Debug, || {
+            format!("Sent: {key} button on the settings page")
+        });
     }
 }
 

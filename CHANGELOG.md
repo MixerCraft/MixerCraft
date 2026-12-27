@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.9.0
+
+* A size slider at the bottom right of the **Mixer** page makes the strips bigger or smaller, from 50 % to 200 %.
+  Pinching on a touch screen, or Ctrl and the mouse wheel, does the same.
+* **Strips only** shrinks the window to just the channels, for a corner of the screen or a separate touch screen.
+  The button beside the strips brings the full window back.
+* A pin under that button keeps the strips in front of other windows. The full window is never held on top.
+* The **Run** job on the **Groups** tab is now called **Make default**, with an explanation of what it does.
+* Program icons and the speaker icon stay sharp at every strip size.
+* Every plugin's **Log** tab can be switched off or set from **Errors** to **Everything**, starting at **Information**.
+  **Copy all**, **Open log** and **Show in folder** make it easy to pass on, and passwords are blanked out. Each log is
+  also kept in the **Logs** folder.
+* Discord 1.2.1 says in plain words why it couldn't connect.
+* The controller's rings, motor faders and mute lights show a closed app's volume and mute, and follow any change you
+  make while it is closed. **Set volume** and **Mute** button steps work on a closed app's channel too.
+
 ## 0.8.2
 
 * The Behringer X-TOUCH MINI profile lists its spare buttons as MC, Blank, Rewind, Fast-forward, Loop, Stop, Play,

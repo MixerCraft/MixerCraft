@@ -158,13 +158,24 @@ impl MixerCraft {
         if leaves.is_empty() {
             return Err("There is nothing to mute: that app or device isn't available".into());
         }
+        // Apps that are closed are remembered by their channel and set when they start.
+        let (closed, open): (Vec<Target>, Vec<Target>) = leaves
+            .into_iter()
+            .partition(|l| matches!(l, Target::Session(_)) && self.is_missing(l));
         let mute = match how {
+            MuteHow::Toggle if open.is_empty() => !closed.iter().all(|l| self.waits_muted(l)),
             MuteHow::Toggle => !self.muted_of(&target),
             MuteHow::Mute => true,
             MuteHow::Unmute => false,
         };
-        leaves
-            .iter()
+        let mut kept = false;
+        for app in &closed {
+            kept |= self.hold_closed(app, |h, _| h.muted = mute);
+        }
+        if open.is_empty() && !closed.is_empty() && !kept {
+            return Err("There is nothing to mute: that app isn't running".into());
+        }
+        open.iter()
             .try_for_each(|leaf| self.set_leaf_mute(leaf, mute))
     }
 
@@ -175,8 +186,20 @@ impl MixerCraft {
             return Err("There is no volume to set: that app or device isn't available".into());
         }
         let volume = f32::from(percent.min(100)) / 100.0;
-        leaves
-            .iter()
+        let (closed, open): (Vec<Target>, Vec<Target>) = leaves
+            .into_iter()
+            .partition(|l| matches!(l, Target::Session(_)) && self.is_missing(l));
+        let mut kept = false;
+        for app in &closed {
+            // The channel remembers where its fader is, which its gain scales down from.
+            kept |= self.hold_closed(app, |h, gain| {
+                h.position = (volume / gain.max(0.01)).clamp(0.0, 1.0);
+            });
+        }
+        if open.is_empty() && !closed.is_empty() && !kept {
+            return Err("There is no volume to set: that app isn't running".into());
+        }
+        open.iter()
             .try_for_each(|leaf| self.set_leaf_volume(leaf, volume))
     }
 

@@ -4,7 +4,7 @@
 //! Extraction is Windows-only and defensive: at most a couple of icons per frame, every failure falls
 //! back to a glyph, and `MIXERCRAFT_NO_ICONS=1` (or safe mode) turns it off entirely.
 
-use eframe::egui::{self, Color32, Pos2, Rect, Shape, Stroke, TextureHandle, Vec2};
+use eframe::egui::{self, Color32, ColorImage, Pos2, Rect, Shape, Stroke, TextureHandle, Vec2};
 use std::collections::HashMap;
 
 /// What a picker row is about; picks the fallback glyph.
@@ -43,10 +43,19 @@ pub struct IconSpec<'a> {
     pub exe_path: Option<&'a str>,
 }
 
+/// The largest icon kept in memory, in pixels: more than a strip at twice its size shows.
+const KEPT_PX: usize = 128;
+
+/// A program's icon: the picture as read, and a copy made at the size it was last drawn.
+struct Icon {
+    source: ColorImage,
+    drawn: Option<TextureHandle>,
+}
+
 /// Program icons already loaded, so each is read from disk only once.
 #[derive(Default)]
 pub struct IconCache {
-    textures: HashMap<String, Option<TextureHandle>>,
+    icons: HashMap<String, Option<Icon>>,
     loaded_this_frame: u8,
 }
 
@@ -63,22 +72,55 @@ impl IconCache {
     }
 
     /// The icon of an executable, loading it on first use (at most two per frame).
-    pub fn get(&mut self, ctx: &egui::Context, exe_path: &str) -> Option<&TextureHandle> {
-        if !self.textures.contains_key(exe_path) {
+    fn load(&mut self, exe_path: &str) -> Option<&mut Icon> {
+        if !self.icons.contains_key(exe_path) {
             if self.loaded_this_frame >= 2 || Self::disabled() {
                 return None;
             }
             self.loaded_this_frame += 1;
-            let tex = extract(exe_path).map(|img| {
-                ctx.load_texture(
-                    format!("icon:{exe_path}"),
-                    img,
-                    egui::TextureOptions::LINEAR,
-                )
+            let icon = extract(exe_path).map(|image| Icon {
+                source: shrink(&image, KEPT_PX),
+                drawn: None,
             });
-            self.textures.insert(exe_path.to_string(), tex);
+            self.icons.insert(exe_path.to_string(), icon);
         }
-        self.textures.get(exe_path).and_then(|t| t.as_ref())
+        self.icons.get_mut(exe_path).and_then(Option::as_mut)
+    }
+
+    /// Paint a program's icon into `rect`. A picture stays sharp only when each of its dots lands
+    /// on one dot of the screen, so it is resized here to exactly the dots it covers (the strips
+    /// may be drawn bigger or smaller than usual) and lined up with them.
+    fn paint_picture(&mut self, ui: &egui::Ui, rect: Rect, exe_path: &str, alpha: u8) -> bool {
+        let ctx = ui.ctx();
+        let to_screen = ctx
+            .layer_transform_to_global(ui.layer_id())
+            .unwrap_or_default();
+        let dots = ctx.pixels_per_point();
+        let on_screen = to_screen * rect;
+        let Some(icon) = self.load(exe_path) else {
+            return false;
+        };
+        let size = ((on_screen.width() * dots).round().max(1.0) as usize).min(icon.source.width());
+        if icon.drawn.as_ref().is_none_or(|t| t.size()[0] != size) {
+            icon.drawn = Some(ctx.load_texture(
+                format!("icon:{exe_path}"),
+                shrink(&icon.source, size),
+                egui::TextureOptions::LINEAR,
+            ));
+        }
+        let Some(texture) = &icon.drawn else {
+            return false;
+        };
+        let corner = (on_screen.min.to_vec2() * dots).round() / dots;
+        let width = (on_screen.width() * dots).round() / dots;
+        let lined_up = Rect::from_min_size(corner.to_pos2(), Vec2::splat(width));
+        ui.painter().image(
+            texture.id(),
+            to_screen.inverse() * lined_up,
+            Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
+            Color32::from_white_alpha(alpha),
+        );
+        true
     }
 
     /// Paint an icon (or its glyph) into `rect`.
@@ -90,18 +132,66 @@ impl IconCache {
         tint: Color32,
         accent: Color32,
     ) {
-        if let Some(tex) = spec.exe_path.and_then(|p| self.get(ui.ctx(), p)) {
-            let alpha = if tint.a() < 255 { 120 } else { 255 };
-            ui.painter().image(
-                tex.id(),
-                rect,
-                Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
-                Color32::from_white_alpha(alpha),
-            );
+        let alpha = if tint.a() < 255 { 120 } else { 255 };
+        if let Some(path) = spec.exe_path
+            && self.paint_picture(ui, rect, path, alpha)
+        {
             return;
         }
         glyph(ui.painter(), rect, spec.kind, spec.label, tint, accent);
     }
+}
+
+/// A square picture made `size` across, each new dot the average of the area it stands for, which
+/// keeps edges smooth however much smaller it gets. A picture no bigger than `size` is left alone.
+fn shrink(image: &ColorImage, size: usize) -> ColorImage {
+    let [width, height] = image.size;
+    if size >= width || width != height {
+        return image.clone();
+    }
+    let step = width as f32 / size as f32;
+    // The old dots under new dot `i`, and how much of each it covers.
+    let covered = |i: usize| {
+        let (from, to) = (i as f32 * step, (i + 1) as f32 * step);
+        (from as usize..(to.ceil() as usize).min(width)).map(move |old| {
+            (
+                old,
+                (to.min(old as f32 + 1.0) - from.max(old as f32)).max(0.0),
+            )
+        })
+    };
+    let mut pixels = Vec::with_capacity(size * size);
+    for y in 0..size {
+        for x in 0..size {
+            let (mut sum, mut area) = ([0.0_f32; 4], 0.0);
+            for (old_y, tall) in covered(y) {
+                for (old_x, wide) in covered(x) {
+                    let weight = tall * wide;
+                    let colour = image.pixels[old_y * width + old_x].to_array();
+                    for (total, part) in sum.iter_mut().zip(colour) {
+                        *total += f32::from(part) * weight;
+                    }
+                    area += weight;
+                }
+            }
+            let [r, g, b, a] = sum.map(|total| (total / area).round() as u8);
+            // Colours here already carry their transparency, so they average truly.
+            pixels.push(Color32::from_rgba_premultiplied(r, g, b, a));
+        }
+    }
+    ColorImage::new([size, size], pixels)
+}
+
+/// The body of a speaker: a box and a cone, drawn apart so that both keep smooth edges.
+fn speaker_body(p: &egui::Painter, c: Pos2, u: f32, color: Color32) {
+    let at = |x: f32, y: f32| c + Vec2::new(x, y) * u;
+    p.rect_filled(
+        Rect::from_min_max(at(-8.0, -3.0), at(-3.5, 3.0)),
+        0.5,
+        color,
+    );
+    let cone = vec![at(-4.0, -3.0), at(1.0, -8.0), at(1.0, 8.0), at(-4.0, 3.0)];
+    p.add(Shape::convex_polygon(cone, color, Stroke::NONE));
 }
 
 /// Simple vector glyphs, so every row has an icon even without the real one.
@@ -119,23 +209,12 @@ fn glyph(
     match kind {
         IconKind::Output | IconKind::Master => {
             // Speaker cone and two sound arcs.
-            let pts = vec![
-                c + Vec2::new(-8.0, -3.0) * u,
-                c + Vec2::new(-4.0, -3.0) * u,
-                c + Vec2::new(1.0, -8.0) * u,
-                c + Vec2::new(1.0, 8.0) * u,
-                c + Vec2::new(-4.0, 3.0) * u,
-                c + Vec2::new(-8.0, 3.0) * u,
-            ];
-            p.add(Shape::convex_polygon(
-                pts,
-                if kind == IconKind::Master {
-                    accent
-                } else {
-                    color
-                },
-                Stroke::NONE,
-            ));
+            let body = if kind == IconKind::Master {
+                accent
+            } else {
+                color
+            };
+            speaker_body(p, c, u, body);
             for r in [5.0, 9.0] {
                 let arc: Vec<Pos2> = (-4..=4)
                     .map(|i| {
@@ -268,15 +347,7 @@ fn glyph(
         }
         IconKind::Sound => {
             // A speaker with sound waves.
-            let body = vec![
-                c + Vec2::new(-8.0, -3.0) * u,
-                c + Vec2::new(-4.0, -3.0) * u,
-                c + Vec2::new(1.0, -8.0) * u,
-                c + Vec2::new(1.0, 8.0) * u,
-                c + Vec2::new(-4.0, 3.0) * u,
-                c + Vec2::new(-8.0, 3.0) * u,
-            ];
-            p.add(Shape::convex_polygon(body, accent, Stroke::NONE));
+            speaker_body(p, c, u, accent);
             for r in [4.5_f32, 8.0] {
                 let arc: Vec<Pos2> = (0..=6)
                     .map(|i| {
@@ -327,6 +398,51 @@ fn extract(_exe_path: &str) -> Option<egui::ColorImage> {
 }
 
 /// Reads an executable's icon through the shell and converts it to RGBA.
+/// Icon size asked for, in pixels: the largest Windows programs carry.
+#[cfg(windows)]
+const ICON_PX: i32 = 256;
+
+/// The program's own icon at [`ICON_PX`].
+#[cfg(windows)]
+fn large_icon(exe_path: &str) -> Option<windows::Win32::UI::WindowsAndMessaging::HICON> {
+    use windows::Win32::UI::WindowsAndMessaging::{HICON, PrivateExtractIconsW};
+
+    // The path goes in a fixed buffer, which must keep its closing zero.
+    let mut wide = [0u16; 260];
+    let path: Vec<u16> = exe_path.encode_utf16().collect();
+    if path.len() >= wide.len() {
+        return None;
+    }
+    wide[..path.len()].copy_from_slice(&path);
+    let mut icons = [HICON::default()];
+    // SAFETY: the path is zero-terminated and there is room for the one icon asked for.
+    let got =
+        unsafe { PrivateExtractIconsW(&wide, 0, ICON_PX, ICON_PX, Some(&mut icons), None, 0) };
+    (got == 1 && !icons[0].is_invalid()).then_some(icons[0])
+}
+
+/// The icon Explorer shows for a file, for one with no icon of its own.
+#[cfg(windows)]
+fn shell_icon(exe_path: &str) -> Option<windows::Win32::UI::WindowsAndMessaging::HICON> {
+    use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
+    use windows::Win32::UI::Shell::{SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGetFileInfoW};
+    use windows::core::PCWSTR;
+
+    let wide: Vec<u16> = exe_path.encode_utf16().chain(std::iter::once(0)).collect();
+    let mut info = SHFILEINFOW::default();
+    // SAFETY: the path is zero-terminated and `info` is the size passed.
+    let got = unsafe {
+        SHGetFileInfoW(
+            PCWSTR(wide.as_ptr()),
+            FILE_ATTRIBUTE_NORMAL,
+            Some(&mut info),
+            std::mem::size_of::<SHFILEINFOW>() as u32,
+            SHGFI_ICON | SHGFI_LARGEICON,
+        )
+    };
+    (got != 0 && !info.hIcon.is_invalid()).then_some(info.hIcon)
+}
+
 #[cfg(windows)]
 fn extract(exe_path: &str) -> Option<egui::ColorImage> {
     use core::ffi::c_void;
@@ -334,27 +450,12 @@ fn extract(exe_path: &str) -> Option<egui::ColorImage> {
         BI_RGB, BITMAP, BITMAPINFO, BITMAPINFOHEADER, CreateCompatibleDC, DIB_RGB_COLORS, DeleteDC,
         DeleteObject, GetDIBits, GetObjectW, HBITMAP,
     };
-    use windows::Win32::Storage::FileSystem::FILE_ATTRIBUTE_NORMAL;
-    use windows::Win32::UI::Shell::{SHFILEINFOW, SHGFI_ICON, SHGFI_LARGEICON, SHGetFileInfoW};
     use windows::Win32::UI::WindowsAndMessaging::{DestroyIcon, GetIconInfo, ICONINFO};
-    use windows::core::PCWSTR;
 
     // SAFETY: every handle is released on every path; the pixel buffer is sized from the bitmap's
     // own dimensions, which are range-checked first.
     unsafe {
-        let wide: Vec<u16> = exe_path.encode_utf16().chain(std::iter::once(0)).collect();
-        let mut info = SHFILEINFOW::default();
-        let got = SHGetFileInfoW(
-            PCWSTR(wide.as_ptr()),
-            FILE_ATTRIBUTE_NORMAL,
-            Some(&mut info),
-            std::mem::size_of::<SHFILEINFOW>() as u32,
-            SHGFI_ICON | SHGFI_LARGEICON,
-        );
-        if got == 0 || info.hIcon.is_invalid() {
-            return None;
-        }
-        let hicon = info.hIcon;
+        let hicon = large_icon(exe_path).or_else(|| shell_icon(exe_path))?;
         let mut icon = ICONINFO::default();
         let mut image = None;
         if GetIconInfo(hicon, &mut icon).is_ok() {
@@ -417,5 +518,51 @@ fn extract(exe_path: &str) -> Option<egui::ColorImage> {
         }
         let _ = DestroyIcon(hicon);
         image
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn icons_are_made_at_exactly_the_size_they_cover() {
+        // Half solid red, half nothing.
+        let pixels = (0..128 * 128)
+            .map(|i| {
+                if i % 128 < 64 {
+                    Color32::RED
+                } else {
+                    Color32::TRANSPARENT
+                }
+            })
+            .collect();
+        let source = ColorImage::new([128, 128], pixels);
+        let small = shrink(&source, 43);
+        assert_eq!(small.size, [43, 43]);
+        assert_eq!(small.pixels[0], Color32::RED);
+        assert_eq!(small.pixels[42], Color32::TRANSPARENT);
+        let edge = small.pixels[21].a();
+        assert!(edge > 100 && edge < 160, "the middle is smoothed: {edge}");
+
+        let mut cache = IconCache::default();
+        let icon = Icon {
+            source,
+            drawn: None,
+        };
+        cache.icons.insert("app.exe".into(), Some(icon));
+        let ctx = egui::Context::default();
+        ctx.set_pixels_per_point(1.25);
+        for _ in 0..2 {
+            let mut out = ctx.run_ui(Default::default(), |ui| {
+                let rect = Rect::from_min_size(Pos2::new(3.3, 3.3), Vec2::splat(40.0));
+                assert!(cache.paint_picture(ui, rect, "app.exe", 255));
+            });
+            out.textures_delta.clear();
+        }
+        let drawn = cache.icons["app.exe"]
+            .as_ref()
+            .and_then(|i| i.drawn.as_ref());
+        assert_eq!(drawn.map(|t| t.size()), Some([50, 50]));
     }
 }

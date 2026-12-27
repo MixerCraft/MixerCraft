@@ -108,6 +108,10 @@ pub struct General {
     pub start_minimized: bool,
     /// Wrap mixer channels onto several rows instead of scrolling sideways.
     pub wrap_mixer: bool,
+    /// Size of the mixer's channel strips, in percent (0 = the usual 100).
+    pub mixer_zoom: u32,
+    /// Keep the strips-only window in front of other windows.
+    pub strips_on_top: bool,
     /// Start MixerCraft when Windows starts.
     pub start_with_windows: bool,
     /// The size the window was last left at (0 = not yet; the built-in default is used).
@@ -255,6 +259,26 @@ pub struct PluginPrefs {
     pub enabled: Vec<String>,
     /// Per-plugin setting values the user entered, as text. Converted to each setting's type on load.
     pub values: BTreeMap<String, BTreeMap<String, String>>,
+    /// Per-plugin choices on its Log tab. A plugin not listed logs at the Information level.
+    pub logs: BTreeMap<String, PluginLogPrefs>,
+}
+
+/// Whether one plugin's log is kept, and how much goes in it.
+#[derive(Serialize, Deserialize, Clone, PartialEq)]
+#[serde(default)]
+pub struct PluginLogPrefs {
+    pub enabled: bool,
+    /// "error", "warn", "info", "debug" or "trace".
+    pub level: String,
+}
+
+impl Default for PluginLogPrefs {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            level: "info".into(),
+        }
+    }
 }
 
 /// Colours: a theme from the ArtCraft theme library, in light or dark.
@@ -279,6 +303,8 @@ impl Default for General {
             tray_on_minimize: false,
             start_minimized: false,
             wrap_mixer: false,
+            mixer_zoom: 0,
+            strips_on_top: false,
             start_with_windows: false,
             window_width: 0,
             window_height: 0,

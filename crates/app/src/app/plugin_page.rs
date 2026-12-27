@@ -27,6 +27,9 @@ impl MixerCraft {
             }
         }
         self.plugins = found;
+        for i in 0..self.plugins.len() {
+            self.apply_plugin_log(i);
+        }
         self.plugin_sel = self.plugin_sel.min(self.plugins.len().saturating_sub(1));
         crate::log_info!("Found {} plugin(s)", self.plugins.len());
         if let Some(e) = errors.first() {
@@ -474,25 +477,7 @@ impl MixerCraft {
                     }
                 }
             }
-            PluginTab::Log => {
-                egui::ScrollArea::both()
-                    .stick_to_bottom(true)
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
-                        for (level, msg) in &self.plugins[i].logs {
-                            let color = match level.as_str() {
-                                "error" => Color32::from_rgb(230, 100, 90),
-                                "warn" => Color32::from_rgb(240, 180, 80),
-                                _ => ui.visuals().text_color(),
-                            };
-                            ui.label(
-                                RichText::new(format!("[{level}] {msg}"))
-                                    .monospace()
-                                    .color(color),
-                            );
-                        }
-                    });
-            }
+            PluginTab::Log => self.plugin_log_tab(ui, i),
         }
     }
 

@@ -120,6 +120,8 @@ struct GroupState {
     running: bool,
     /// The target exists right now (assigned and found). Inactive groups show dark indicators.
     active: bool,
+    /// Nothing exists right now, but a volume and mute are remembered for when it does.
+    held: bool,
     /// Fader position last seen, for pickup.
     last_fader: Option<f32>,
     /// Whether the physical fader currently "owns" the volume.
@@ -656,6 +658,14 @@ impl Engine {
         }
     }
 
+    /// Say that a channel's apps are closed but their volume and mute are remembered. Its volume and
+    /// mute indicators then go on showing those, as they can still be changed.
+    pub fn set_held(&mut self, group: usize, held: bool) {
+        if let Some(s) = self.state.get_mut(group) {
+            s.held = held;
+        }
+    }
+
     /// Light (or darken) a spare button's own LED: lit while it has an action assigned.
     pub fn set_generic_lit(&mut self, control: usize, lit: bool) {
         if lit {
@@ -907,7 +917,9 @@ impl Engine {
                                     (f, _) => f,
                                 };
                                 let level = match feed {
-                                    Feed::Value if s.active => Some(fader.position_of(s.volume)),
+                                    Feed::Value if s.active || s.held => {
+                                        Some(fader.position_of(s.volume))
+                                    }
                                     Feed::Audio if s.active => Some(s.meter),
                                     Feed::AlwaysOn => Some(1.0),
                                     _ => None,
@@ -931,7 +943,8 @@ impl Engine {
                                     }
                                     _ => (s.target != Target::Unassigned, true, false),
                                 };
-                                let live = !needs_active || s.active;
+                                let remembered = s.held && role == IndicatorRole::Mute;
+                                let live = !needs_active || s.active || remembered;
                                 let held = ind.button.is_some_and(|b| self.pressed.contains(&b));
                                 let flipped = ind.button.is_some_and(|b| self.toggled.contains(&b));
                                 on(match light {
@@ -1273,6 +1286,19 @@ mod tests {
         // A mute LED never lights for a group with nothing to mute.
         e.set_state(0, 1.0, true, false);
         assert_eq!(value_at(&e.feedback(), note_addr(89)), Some(0));
+    }
+
+    #[test]
+    fn a_closed_app_with_remembered_settings_keeps_its_ring_and_mute_light() {
+        let mut e = engine();
+        e.set_target(0, app("a.exe"));
+        e.set_state(0, 1.0, true, false);
+        e.set_active(0, false);
+        assert_eq!(value_at(&e.feedback(), cc_addr(48)), Some(0));
+        assert_eq!(value_at(&e.feedback(), note_addr(89)), Some(0));
+        e.set_held(0, true);
+        assert_eq!(value_at(&e.feedback(), cc_addr(48)), Some(43), "full ring");
+        assert_eq!(value_at(&e.feedback(), note_addr(89)), Some(127), "muted");
     }
 
     #[test]

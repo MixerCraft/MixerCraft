@@ -20,6 +20,7 @@ mod online;
 mod osd;
 mod picker;
 mod plugin_index;
+mod plugin_log;
 mod plugins;
 mod prefs;
 mod problem;

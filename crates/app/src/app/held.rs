@@ -52,6 +52,36 @@ impl MixerCraft {
         }
     }
 
+    /// The channels that control `app` while nothing of theirs is running, which are the ones
+    /// whose remembered settings a button step can change.
+    fn waiting_channels(&self, app: &Target) -> Vec<usize> {
+        (0..self.engine.profile().groups.len())
+            .filter(|&g| {
+                self.engine.target(g).members().contains(app) && self.present_leaves(g).is_empty()
+            })
+            .collect()
+    }
+
+    /// A button step aimed at a closed app is remembered by the channels it is on, the same as
+    /// moving their faders. Returns `false` if the app is on none, so there is nowhere to keep it.
+    pub(super) fn hold_closed(&mut self, app: &Target, change: impl Fn(&mut Held, f32)) -> bool {
+        let channels = self.waiting_channels(app);
+        for &g in &channels {
+            let gain = self.gain_of(g);
+            self.hold(g, |h| change(h, gain));
+        }
+        !channels.is_empty()
+    }
+
+    /// Whether a closed app is to start muted.
+    pub(super) fn waits_muted(&self, app: &Target) -> bool {
+        let channels = self.waiting_channels(app);
+        !channels.is_empty()
+            && channels
+                .iter()
+                .all(|&g| self.held(g).is_some_and(|h| h.muted))
+    }
+
     /// Give any of a channel's apps that have just started the settings remembered for it.
     pub(super) fn restore_returned_apps(&mut self, group: usize) {
         // Until the apps have been read once, "not there" means nothing.
