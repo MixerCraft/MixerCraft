@@ -158,6 +158,8 @@ pub struct MixerPrefs {
     pub locked: Vec<String>,
     /// "<profile id>|<group index>" -> gain, 0..1: scales the fader's range (1 = full).
     pub gain: BTreeMap<String, f32>,
+    /// What pressing Solo on a second thing does.
+    pub solo_mode: SoloMode,
     /// The colours of the strip lights and outlines on the mixer (and on scribble strips).
     pub colours: StripColours,
     /// "<profile id>|<group index>" -> the last volume and mute of a channel's apps, so they can be
@@ -168,6 +170,17 @@ pub struct MixerPrefs {
     pub strip_colours: BTreeMap<String, u8>,
     /// Profile id -> how to drive the controller's scribble strips (none stored = guess from the name).
     pub scribble: BTreeMap<String, mixercraft_core::scribble::ScribbleConfig>,
+}
+
+/// What pressing Solo on a second thing does while one is already soloed.
+#[derive(Serialize, Deserialize, Clone, Copy, PartialEq, Default, Debug)]
+#[serde(rename_all = "lowercase")]
+pub enum SoloMode {
+    /// The solo moves to the new one.
+    #[default]
+    Move,
+    /// The new one is heard as well.
+    Add,
 }
 
 /// What a channel with apps on it was last set to.

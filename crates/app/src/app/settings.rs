@@ -1,6 +1,7 @@
 //! The Settings page and its tabs.
 
 use super::*;
+use crate::prefs::SoloMode;
 
 impl MixerCraft {
     /// Draw the Settings page.
@@ -230,6 +231,7 @@ impl MixerCraft {
                 "Hides the warning when no controller is found. Some things need a controller, such as recording. A controller still connects by itself when you plug it in.",
             );
         });
+        card(ui, pal, "Solo", |ui| self.solo_settings(ui, pal));
         card(ui, pal, "Mixer colours", |ui| self.colour_settings(ui, pal));
         card(ui, pal, "Scribble strips", |ui| {
             self.scribble_settings(ui, pal)
@@ -237,6 +239,44 @@ impl MixerCraft {
         card(ui, pal, "Window and tray", |ui| self.window_settings(ui));
         card(ui, pal, "On-screen display", |ui| self.osd_settings(ui));
         card(ui, pal, "Appearance", |ui| self.appearance_settings(ui));
+    }
+
+    /// What a second Solo does.
+    pub(super) fn solo_settings(&mut self, ui: &mut egui::Ui, pal: &Palette) {
+        let mut mode = self.store.get().mixer.solo_mode;
+        let before = mode;
+        note(
+            ui,
+            pal,
+            "Solo (the S button) mutes everything else so you hear one thing. Choose what happens when you press S on a second one.",
+        );
+        for (value, label, help) in [
+            (
+                SoloMode::Move,
+                "Move the solo to it",
+                "Only the newest one is heard. Press its lit S again to put everything back.",
+            ),
+            (
+                SoloMode::Add,
+                "Add it to the solo",
+                "Every one you press is heard. Press a lit S to drop that one; dropping the last puts everything back.",
+            ),
+        ] {
+            ui.radio_value(&mut mode, value, label).on_hover_text(help);
+            ui.indent(label, |ui| note(ui, pal, help));
+        }
+        note(
+            ui,
+            pal,
+            "Either way, anything you had muted yourself is still muted afterwards. Apps, microphones, speakers, lights and each plugin's channels are soloed separately.",
+        );
+        if mode != before {
+            // A solo made the old way would not follow the new rules.
+            if let Err(e) = self.end_solo() {
+                self.notify(e);
+            }
+            self.store.update(|p| p.mixer.solo_mode = mode);
+        }
     }
 
     /// The colours of the strip lights and outlines.

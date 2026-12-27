@@ -214,8 +214,8 @@ pub struct MixerCraft {
     /// "<profile id>|<group index>" -> what the channel controlled, and which of those apps were
     /// running, at the last look.
     present: BTreeMap<String, (String, Vec<String>)>,
-    /// The solo that is on, if any.
-    solo: Option<solo::Solo>,
+    /// The solos that are on: at most one for each kind of thing.
+    solos: Vec<solo::Solo>,
     /// Monitors whose brightness can be set.
     monitors: crate::monitors::Monitors,
     /// The programs with a window, listed when the button editor needs them.
@@ -540,7 +540,7 @@ impl MixerCraft {
             next_profile: None,
             apps_read: false,
             present: BTreeMap::new(),
-            solo: None,
+            solos: Vec::new(),
             monitors: crate::monitors::Monitors::start(),
             about_open: false,
             windows: Vec::new(),
@@ -1078,9 +1078,9 @@ impl MixerCraft {
         let current = self.page;
         for (page, label, glyph) in [
             (Page::Mixer, "Mixer", Glyph::Mixer),
-            (Page::Profiles, "Profiles", Glyph::Profiles),
             (Page::Buttons, "Buttons", Glyph::Buttons),
             (Page::Plugins, "Plugins", Glyph::Plugins),
+            (Page::Profiles, "Profiles", Glyph::Profiles),
             (Page::Store, "Store", Glyph::Store),
         ] {
             item(ui, page, label, glyph, current);

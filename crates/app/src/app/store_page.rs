@@ -504,53 +504,103 @@ impl MixerCraft {
             });
     }
 
-    /// Shown instead of the mixer when there is no profile at all.
+    /// Shown instead of the Mixer and Buttons pages when there is no profile at all.
     pub(super) fn no_profile_prompt(&mut self, ui: &mut egui::Ui) {
+        let choice = self.empty_prompt(
+            ui,
+            "Choose a profile for your controller",
+            "A profile tells MixerCraft which faders, knobs and buttons your device has. You have none yet.",
+            &[
+                ("Browse the store", "Download a ready-made profile for your device"),
+                ("Import from a file…", "A profile (.json)"),
+                ("Create a new profile", "Start from a blank profile and set it up yourself"),
+            ],
+        );
+        match choice {
+            Some(0) => self.open_store(StoreTab::Profiles),
+            Some(1) if self.dialog.is_none() => {
+                self.dialog = Some(dialogs::open_file(
+                    Purpose::ImportProfile,
+                    "Profile",
+                    &["json"],
+                ));
+            }
+            Some(2) => {
+                self.new_profile();
+                self.page = Page::Profiles;
+            }
+            _ => {}
+        }
+    }
+
+    /// Shown on the Plugins page when no plugin is installed.
+    pub(super) fn no_plugin_prompt(&mut self, ui: &mut egui::Ui) {
+        let choice = self.empty_prompt(
+            ui,
+            "Add a plugin",
+            "Plugins add faders, buttons and pages of their own, for apps such as Discord and OBS Studio and for your lights. You have none yet.",
+            &[
+                ("Browse the store", "Find and install plugins"),
+                ("Install from a file…", "A .mc or .midiMixerPlugin file"),
+            ],
+        );
+        match choice {
+            Some(0) => self.open_store(StoreTab::Plugins),
+            Some(1) if self.dialog.is_none() => {
+                self.dialog = Some(dialogs::open_file(
+                    Purpose::InstallPlugin,
+                    "MixerCraft or MIDI Mixer plugin",
+                    &["mc", "midiMixerPlugin"],
+                ));
+            }
+            _ => {}
+        }
+    }
+
+    /// Go to one of the Store's tabs.
+    fn open_store(&mut self, tab: StoreTab) {
+        self.store_ui.tab = tab;
+        self.page = Page::Store;
+    }
+
+    /// A centred heading, a line of explanation and a row of large buttons, the first one
+    /// highlighted. Returns the number of the button pressed.
+    fn empty_prompt(
+        &self,
+        ui: &mut egui::Ui,
+        title: &str,
+        text: &str,
+        buttons: &[(&str, &str)],
+    ) -> Option<usize> {
         let pal = self.style.palette.clone();
+        let mut pressed = None;
         ui.vertical_centered(|ui| {
             ui.add_space(60.0);
-            ui.heading("Choose a profile for your controller");
+            ui.heading(title);
             ui.add_space(6.0);
-            ui.label(
-                RichText::new("A profile tells MixerCraft which faders, knobs and buttons your device has. You have none yet.")
-                    .color(pal.muted),
-            );
+            ui.label(RichText::new(text).color(pal.muted));
             ui.add_space(18.0);
             ui.horizontal(|ui| {
-                let total = 3.0 * 200.0 + 2.0 * ui.spacing().item_spacing.x;
+                let count = buttons.len() as f32;
+                let total = count * 200.0 + (count - 1.0) * ui.spacing().item_spacing.x;
                 ui.add_space(((ui.available_width() - total) / 2.0).max(0.0));
-                if ui
-                    .add_sized(
-                        [200.0, 44.0],
-                        egui::Button::new(RichText::new("Browse the store").color(pal.on_accent))
-                            .fill(pal.accent),
-                    )
-                    .on_hover_text("Download a ready-made profile for your device")
-                    .clicked()
-                {
-                    self.page = Page::Store;
-                }
-                if ui
-                    .add_sized([200.0, 44.0], egui::Button::new("Import from a file…"))
-                    .on_hover_text("A profile (.json)")
-                    .clicked()
-                    && self.dialog.is_none()
-                {
-                    self.dialog = Some(dialogs::open_file(
-                        Purpose::ImportProfile,
-                        "Profile",
-                        &["json"],
-                    ));
-                }
-                if ui
-                    .add_sized([200.0, 44.0], egui::Button::new("Create a new profile"))
-                    .on_hover_text("Start from a blank profile and set it up yourself")
-                    .clicked()
-                {
-                    self.new_profile();
-                    self.page = Page::Profiles;
+                for (i, (label, hover)) in buttons.iter().enumerate() {
+                    let button = if i == 0 {
+                        egui::Button::new(RichText::new(*label).color(pal.on_accent))
+                            .fill(pal.accent)
+                    } else {
+                        egui::Button::new(*label)
+                    };
+                    if ui
+                        .add_sized([200.0, 44.0], button)
+                        .on_hover_text(*hover)
+                        .clicked()
+                    {
+                        pressed = Some(i);
+                    }
                 }
             });
         });
+        pressed
     }
 }

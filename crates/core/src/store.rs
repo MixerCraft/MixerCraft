@@ -1,6 +1,6 @@
-//! Profiles on disk: one MIDI Mixer-format `.json` file per profile in the `Profiles` folder (the shipped
-//! presets and the user's own side by side; the `preset` flag marks those that came with MixerCraft or its
-//! store, and all of them can be edited).
+//! Profiles on disk: one MIDI Mixer-format `.json` file per profile in the `Profiles` folder (presets
+//! from the store and the user's own side by side; the `preset` flag marks the store's, and all of them can be
+//! edited).
 
 use crate::{Profile, mmprofile};
 use std::path::{Path, PathBuf};
@@ -199,15 +199,15 @@ mod tests {
         let store = ProfileStore::new(dir.clone());
         let src = concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/Profiles/Akai LPD8.json"
+            "/tests/fixtures/x-touch-mini.json"
         );
         let (first, warnings) = store.import_file(Path::new(src)).unwrap();
         assert_eq!(
             (first.name.as_str(), first.preset, warnings),
-            ("Akai LPD8", false, 0)
+            ("Behringer X-Touch Mini", false, 0)
         );
         let (second, _) = store.import_file(Path::new(src)).unwrap();
-        assert_eq!(second.name, "Akai LPD8 (imported)");
+        assert_eq!(second.name, "Behringer X-Touch Mini (imported)");
         assert_eq!(store.load_all().0.len(), 2);
         let _ = std::fs::remove_dir_all(dir);
     }
@@ -237,11 +237,11 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let src = std::fs::read_to_string(concat!(
             env!("CARGO_MANIFEST_DIR"),
-            "/../../assets/Profiles/Behringer X32 Producer.json"
+            "/tests/fixtures/x-touch-mini.json"
         ))
         .unwrap();
         let p = mmprofile::import(&src).unwrap().profile;
-        let out = dir.join("x32.json");
+        let out = dir.join("copy.json");
         ProfileStore::export_file(&p, &out).unwrap();
         let back = mmprofile::import(&std::fs::read_to_string(out).unwrap())
             .unwrap()

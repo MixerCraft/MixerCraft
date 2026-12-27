@@ -762,9 +762,9 @@ pub fn solo_button(
         ink,
     );
     resp.on_hover_text(if soloed {
-        "Soloed: click to bring the others back"
+        "Soloed: click to turn Solo off for this"
     } else {
-        "Solo: hear only this"
+        "Solo: hear this"
     })
     .clicked()
         && enabled

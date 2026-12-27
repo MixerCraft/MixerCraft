@@ -258,8 +258,7 @@ fn fetch(asset: &Asset, mut progress: impl FnMut(u64, u64)) -> Result<PathBuf, S
 /// Unpack `zip` over the folder this program runs from and return the new program's path.
 ///
 /// Plugins must be stopped first, because a running `node.exe` cannot be replaced. A release
-/// holds nothing for the user's `Profiles` or `Plugins` folders (its own are in `Defaults`, see
-/// [`mixercraft_core::defaults`]), so those are left exactly as they are.
+/// holds no profiles or plugins, so the user's `Profiles` and `Plugins` folders are left exactly as they are.
 #[cfg(windows)]
 pub fn install(zip: &Path) -> Result<PathBuf, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
@@ -370,11 +369,7 @@ mod tests {
         let mut zip = zip::ZipWriter::new(std::fs::File::create(&zip_path).unwrap());
         for (name, text) in [
             ("MixerCraft/MixerCraft.exe", "new"),
-            ("MixerCraft/Defaults/Profiles/a.json", "shipped"),
-            (
-                "MixerCraft/Defaults/Plugins/com.mixercraft.discord/plugin.json",
-                "{}",
-            ),
+            ("MixerCraft/docs/a.md", "guide"),
         ] {
             zip.start_file(name, zip::write::SimpleFileOptions::default())
                 .unwrap();
@@ -386,8 +381,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&exe).unwrap(), "new");
         let read = |p: &str| std::fs::read_to_string(folder.join(p)).unwrap();
         assert_eq!(read("Profiles/a.json"), "mine");
-        assert_eq!(read("Defaults/Profiles/a.json"), "shipped");
-        assert!(!folder.join("Plugins/com.mixercraft.discord").exists());
+        assert_eq!(read("docs/a.md"), "guide");
         let _ = std::fs::remove_dir_all(&root);
     }
 }

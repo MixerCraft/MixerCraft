@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.9.6
+
+* The download no longer contains profiles or plugins. Install the ones you want from the **Store** page. Anything
+  you already have stays as it is.
+* With no plugins installed, the **Plugins** page offers the plugin store or a file to install. With no profile, the
+  **Buttons** page offers the same choices as the Mixer.
+* **Profiles** has moved down the side bar, between **Plugins** and **Store**.
+* **Settings › General › Solo** chooses what a second **Solo** does: move the solo to it, or add it to what you are
+  hearing. Anything you had muted yourself stays muted afterwards.
+* Fixed: pressing Solo on a second plugin channel now mutes the others.
+* Discord plugin 1.2.5: when **Solo** mutes several people, there is a short pause between each, and any mute Discord
+  misses is sent again.
+
 ## 0.9.5
 
 * Discord plugin 1.2.4: **Solo** on a person mutes everyone else in the voice channel, not just one of them.

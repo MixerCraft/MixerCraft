@@ -119,6 +119,12 @@ impl MixerCraft {
 
     /// Draw the Buttons page: the editor when a button is open, otherwise the list.
     pub(super) fn buttons_page(&mut self, ui: &mut egui::Ui) {
+        if self.profiles.is_empty() {
+            ui.heading("Buttons");
+            ui.separator();
+            self.no_profile_prompt(ui);
+            return;
+        }
         let buttons = self.spare_buttons();
         let open = self
             .button_editor

@@ -1,42 +1,70 @@
 //! "Solo": hear one app, device or plugin channel by muting the others of its kind, and put them
-//! back exactly as they were on the next press.
+//! back exactly as they were afterwards.
+//!
+//! What a second Solo does is the user's choice ([`SoloMode`]): move the solo to it, or add it to what
+//! is being heard. Solos of different kinds (apps, microphones, one plugin's channels, lights) do not
+//! touch each other.
 
 use super::mixer_page::is_virtual_device;
 use super::*;
+use crate::prefs::SoloMode;
 
-/// The solo that is on.
-pub(super) struct Solo {
-    /// What was soloed, as saved in the button step. Pressing for it again ends the solo.
+/// One solo press: what was asked for, and the things it stands for.
+#[derive(Clone)]
+struct Pick {
+    /// As saved in the button step. Pressing for it again ends it.
     target: String,
-    /// What was muted to do it. Things that were muted already are not here, so they stay muted.
-    muted: Vec<Target>,
+    leaves: Vec<Target>,
+}
+
+/// One thing a solo looks after.
+#[derive(Clone)]
+struct Entry {
+    leaf: Target,
+    /// Whether it was muted before the solo, which is how it goes back.
+    before: bool,
+    /// What the solo last set it to. If it is no longer that, the user has changed it since.
+    set: bool,
+}
+
+/// A solo that is on, covering one kind of thing.
+pub(super) struct Solo {
     /// What is being heard.
-    kept: Vec<Target>,
+    picks: Vec<Pick>,
+    /// What is being heard and what is muted for it.
+    entries: Vec<Entry>,
     /// Every app that was running when the solo began, or has started since.
     seen: Vec<String>,
 }
 
-impl MixerCraft {
-    /// Start a solo, or end it when it is already on for this target. A solo of something else is
-    /// ended first.
-    pub(super) fn solo_step(&mut self, target: &str) -> Result<(), String> {
-        let again = self.solo.as_ref().is_some_and(|s| s.target == target);
-        self.end_solo()?;
-        if again {
-            return Ok(());
-        }
-        self.start_solo(target)
+impl Solo {
+    fn hears(&self, leaf: &Target) -> bool {
+        self.picks.iter().any(|p| p.leaves.contains(leaf))
     }
 
-    /// The Solo button on a mixer channel: solo it, or end the solo that has it.
+    fn of_apps(&self) -> bool {
+        self.picks
+            .iter()
+            .flat_map(|p| &p.leaves)
+            .any(|l| matches!(l, Target::Session(_)))
+    }
+}
+
+impl MixerCraft {
+    /// A button's Solo step.
+    pub(super) fn solo_step(&mut self, target: &str) -> Result<(), String> {
+        let lit = self
+            .solos
+            .iter()
+            .any(|s| s.picks.iter().any(|p| p.target == target));
+        self.press_solo(target.to_string(), lit)
+    }
+
+    /// The Solo button on a mixer channel.
     pub(super) fn toggle_channel_solo(&mut self, group: usize) -> Result<(), String> {
         let lit = self.is_soloed(group);
-        self.end_solo()?;
-        if lit {
-            return Ok(());
-        }
         let target = encode(self.engine.target(group));
-        self.start_solo(&target)
+        self.press_solo(target, lit)
     }
 
     /// The Solo button on a strip of a plugin's own page.
@@ -46,117 +74,162 @@ impl MixerCraft {
             assignment_id: channel.to_string(),
         };
         let lit = self.is_heard_by_solo(&leaf);
-        self.end_solo()?;
-        if lit {
-            return Ok(());
-        }
-        self.start_solo(&encode(&leaf))
+        self.press_solo(encode(&leaf), lit)
     }
 
     /// Whether this is one of the things being soloed.
     pub(super) fn is_heard_by_solo(&self, leaf: &Target) -> bool {
-        self.solo.as_ref().is_some_and(|s| s.kept.contains(leaf))
+        self.solos.iter().any(|s| s.hears(leaf))
     }
 
-    /// Whether this was muted by the solo that is on.
+    /// Whether this was muted by a solo that is on.
     pub(super) fn is_muted_by_solo(&self, leaf: &Target) -> bool {
-        self.solo.as_ref().is_some_and(|s| s.muted.contains(leaf))
+        self.solos
+            .iter()
+            .flat_map(|s| &s.entries)
+            .any(|e| e.leaf == *leaf && e.set && !e.before)
     }
 
     /// Whether everything the channel has is being soloed.
     pub(super) fn is_soloed(&self, group: usize) -> bool {
         let leaves = self.present_leaves(group);
-        self.solo
-            .as_ref()
-            .is_some_and(|s| !leaves.is_empty() && leaves.iter().all(|l| s.kept.contains(l)))
+        !leaves.is_empty() && leaves.iter().all(|l| self.is_heard_by_solo(l))
     }
 
     /// Whether the channel is quiet because something else is soloed.
     pub(super) fn is_silenced_by_solo(&self, group: usize) -> bool {
         let leaves = self.present_leaves(group);
-        self.solo
-            .as_ref()
-            .is_some_and(|s| !leaves.is_empty() && leaves.iter().all(|l| s.muted.contains(l)))
+        !leaves.is_empty() && leaves.iter().all(|l| self.is_muted_by_solo(l))
     }
 
     /// Whether a solo of apps means this app should be quiet.
     pub(super) fn solo_silences(&self, app: &Target) -> bool {
-        self.solo.as_ref().is_some_and(|s| {
-            !s.kept.contains(app) && s.kept.iter().any(|k| matches!(k, Target::Session(_)))
-        })
+        self.solos.iter().any(|s| s.of_apps() && !s.hears(app))
     }
 
     /// An app that starts while another app is soloed is muted with the rest.
     pub(super) fn mute_new_apps_during_solo(&mut self) {
-        let Some(solo) = &self.solo else {
+        let Some(at) = self.solos.iter().position(Solo::of_apps) else {
             return;
         };
         let new: Vec<String> = self
             .sessions
             .iter()
-            .filter(|s| !solo.seen.contains(&s.id))
+            .filter(|s| !self.solos[at].seen.contains(&s.id))
             .map(|s| s.id.clone())
             .collect();
         for id in new {
             let app = Target::Session(id.clone());
-            let mute = self.solo_silences(&app) && !self.muted_of(&app);
-            if mute && let Err(e) = self.set_leaf_mute(&app, true) {
+            let before = self.muted_of(&app);
+            let mute = self.solo_silences(&app);
+            if mute
+                && !before
+                && let Err(e) = self.set_leaf_mute(&app, true)
+            {
                 crate::log_warn!("Couldn't mute {id} for the solo. Details: {e}");
                 continue;
             }
-            if let Some(solo) = &mut self.solo {
-                solo.seen.push(id);
-                if mute {
-                    solo.muted.push(app);
-                }
+            let solo = &mut self.solos[at];
+            solo.seen.push(id);
+            if mute && !solo.entries.iter().any(|e| e.leaf == app) {
+                solo.entries.push(Entry {
+                    leaf: app,
+                    before,
+                    set: true,
+                });
             }
         }
     }
 
-    /// Mute everything of the same kind as `target`, except `target` itself.
-    fn start_solo(&mut self, target: &str) -> Result<(), String> {
-        let mut keep = self.leaves(&decode(target));
-        keep.retain(|l| !self.is_missing(l));
-        if keep.is_empty() {
+    /// End every solo, putting things back. Does nothing when none is on.
+    pub(super) fn end_solo(&mut self) -> Result<(), String> {
+        let mut problem = Ok(());
+        for solo in std::mem::take(&mut self.solos) {
+            // Carry on past a failure: everything that can be put back should be.
+            problem = self.restore(&solo.entries).and(problem);
+        }
+        problem
+    }
+
+    /// Solo was pressed for `target`; `lit` when its S is already lit.
+    fn press_solo(&mut self, target: String, lit: bool) -> Result<(), String> {
+        let mut leaves = self.leaves(&decode(&target));
+        leaves.retain(|l| !self.is_missing(l));
+        if leaves.is_empty() {
             return Err("There is nothing to solo: that app or device isn't available".into());
         }
-        let mut others: Vec<Target> = Vec::new();
-        for leaf in &keep {
-            for other in self.peers(leaf) {
-                if !keep.contains(&other) && !others.contains(&other) {
-                    others.push(other);
+        // The solos of the same kind of thing as this one.
+        let mut reach = leaves.clone();
+        reach.extend(leaves.iter().flat_map(|l| self.peers(l)));
+        let (same, other): (Vec<Solo>, Vec<Solo>) = std::mem::take(&mut self.solos)
+            .into_iter()
+            .partition(|s| s.entries.iter().any(|e| reach.contains(&e.leaf)));
+        self.solos = other;
+        let mut solo = Solo {
+            picks: Vec::new(),
+            entries: Vec::new(),
+            seen: self.sessions.iter().map(|s| s.id.clone()).collect(),
+        };
+        for old in same {
+            solo.picks.extend(old.picks);
+            solo.entries.extend(old.entries);
+        }
+        match self.store.get().mixer.solo_mode {
+            SoloMode::Move => {
+                solo.picks.clear();
+                if !lit {
+                    solo.picks.push(Pick { target, leaves });
                 }
             }
+            SoloMode::Add if lit => {
+                solo.picks
+                    .retain(|p| !p.leaves.iter().any(|l| leaves.contains(l)));
+            }
+            SoloMode::Add => solo.picks.push(Pick { target, leaves }),
         }
-        // What is kept must be heard.
-        for leaf in &keep {
-            self.set_leaf_mute(leaf, false)?;
+        if solo.picks.is_empty() {
+            return self.restore(&solo.entries);
         }
-        others.retain(|o| !self.muted_of(o));
-        for other in &others {
-            self.set_leaf_mute(other, true)?;
+
+        // What should be heard, and what should be muted so that it is.
+        let heard: Vec<Target> = solo.picks.iter().flat_map(|p| p.leaves.clone()).collect();
+        let mut wanted: Vec<(Target, bool)> = heard.iter().map(|l| (l.clone(), false)).collect();
+        for other in heard.iter().flat_map(|l| self.peers(l)) {
+            if !wanted.iter().any(|(l, _)| *l == other) {
+                wanted.push((other, true));
+            }
         }
-        self.solo = Some(Solo {
-            target: target.to_string(),
-            muted: others,
-            kept: keep,
-            seen: self.sessions.iter().map(|s| s.id.clone()).collect(),
-        });
-        Ok(())
+        // Anything no longer of concern goes back first.
+        let (mut entries, gone): (Vec<Entry>, Vec<Entry>) = std::mem::take(&mut solo.entries)
+            .into_iter()
+            .partition(|e| wanted.iter().any(|(l, _)| *l == e.leaf));
+        let mut problem = self.restore(&gone);
+        for (leaf, mute) in wanted {
+            let now = self.muted_of(&leaf);
+            match entries.iter_mut().find(|e| e.leaf == leaf) {
+                Some(entry) => entry.set = mute,
+                None => entries.push(Entry {
+                    leaf: leaf.clone(),
+                    before: now,
+                    set: mute,
+                }),
+            }
+            if now != mute && !self.is_missing(&leaf) {
+                problem = self.set_leaf_mute(&leaf, mute).and(problem);
+            }
+        }
+        solo.entries = entries;
+        self.solos.push(solo);
+        problem
     }
 
-    /// Unmute what a solo muted. Does nothing when no solo is on.
-    pub(super) fn end_solo(&mut self) -> Result<(), String> {
-        let Some(solo) = self.solo.take() else {
-            return Ok(());
-        };
+    /// Put back what a solo changed, leaving alone anything the user has changed since.
+    fn restore(&mut self, entries: &[Entry]) -> Result<(), String> {
         let mut problem = Ok(());
-        // A closed app gets its own settings back when it starts again.
-        let here: Vec<&Target> = solo.muted.iter().filter(|l| !self.is_missing(l)).collect();
-        for leaf in here {
-            // Carry on past a failure: everything that can be unmuted should be.
-            if let Err(e) = self.set_leaf_mute(leaf, false) {
-                problem = Err(e);
+        for e in entries {
+            // A closed app gets its own settings back when it starts again.
+            if e.set != e.before && !self.is_missing(&e.leaf) && self.muted_of(&e.leaf) == e.set {
+                problem = self.set_leaf_mute(&e.leaf, e.before).and(problem);
             }
         }
         problem

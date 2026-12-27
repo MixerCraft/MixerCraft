@@ -582,13 +582,13 @@ mod tests {
     }
 
     #[test]
-    fn the_bundled_discord_page_parses_into_real_structure() {
-        let md = include_str!("../../../assets/Plugins/com.mixercraft.discord/PAGE.md");
+    fn a_plugin_page_parses_into_real_structure() {
+        let md = "# Title\n\nSome **bold** and `code`.\n\n1. one\n2. two\n3. [three](https://example.com)\n\n> A *note*.\n";
         let b = parse(md);
         assert!(matches!(&b[0], Block::Heading(1, _)));
         assert!(
             b.iter()
-                .any(|x| matches!(x, Block::List(Some(1), items) if items.len() == 8))
+                .any(|x| matches!(x, Block::List(Some(1), items) if items.len() == 3))
         );
         assert!(b.iter().any(|x| matches!(x, Block::Quote(_))));
         // No stray markdown markers are left in the text.

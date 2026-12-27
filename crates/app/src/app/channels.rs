@@ -373,6 +373,11 @@ impl MixerCraft {
                     && let Some(p) = self.plugin_mut(plugin_id)
                 {
                     p.press(assignment_id, ButtonKind::Mute);
+                    // Take it as done until the plugin reports, so that anything decided meanwhile
+                    // (a solo, above all) does not press it a second time.
+                    if let Some(a) = p.assignments.get_mut(assignment_id) {
+                        a.muted = muted;
+                    }
                 }
                 Ok(())
             }

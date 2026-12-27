@@ -4,9 +4,8 @@
 //! ```text
 //! MixerCraft.exe
 //! Settings\            config.toml, backups, PluginData\<plugin id>\
-//! Profiles\            device profiles (.json, MIDI Mixer format; shipped presets live here too)
+//! Profiles\            device profiles (.json, MIDI Mixer format), made, imported or from the store
 //! Plugins\             plugins (plugin.json + Node)
-//! Defaults\            the presets and plugins a release brings (see [`crate::defaults`])
 //! Themes\              custom theme files
 //! Sounds\              soundboard files and Recordings\ made by record buttons
 //! Logs\                MixerCraft.log, MixerCraft-MIDI.log (each only if switched on), crash reports

@@ -13,12 +13,7 @@ New-Item -ItemType Directory -Force $dist | Out-Null
 
 Copy-Item "target\release\MixerCraft.exe" $dist
 Copy-Item -Recurse "assets\Node" "$dist\Node"
-# Profiles and plugins go to Defaults\, so that unpacking an update never touches the user's own
-# Profiles\ and Plugins\ folders. MixerCraft copies each one across once.
-New-Item -ItemType Directory -Force "$dist\Defaults" | Out-Null
-foreach ($folder in "Plugins", "Profiles") {
-    Copy-Item -Recurse "assets\$folder" "$dist\Defaults\$folder"
-}
+# No profiles or plugins are packaged: each user installs the ones they want from the store.
 Copy-Item -Recurse docs "$dist\docs"
 Copy-Item README.md, CHANGELOG.md $dist
 if (Test-Path LICENSE) { Copy-Item LICENSE $dist }

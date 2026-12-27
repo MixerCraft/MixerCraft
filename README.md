@@ -101,7 +101,7 @@ Recording other people may need their consent where you live.
 
 ## Profiles
 
-A profile tells MixerCraft which controls your controller has. These are included:
+A profile tells MixerCraft which controls your controller has. The **Store** page has these, ready to install:
 
 | Maker | Model |
 |---|---|
@@ -118,7 +118,7 @@ A profile tells MixerCraft which controls your controller has. These are include
 | Teenage Engineering | OP-1 |
 | Worlde | EasyControl.9 |
 
-Find more, or share yours, at **[MixerCraft-Profiles](https://github.com/MixerCraft/MixerCraft-Profiles)**, which
+See them all, or share yours, at **[MixerCraft-Profiles](https://github.com/MixerCraft/MixerCraft-Profiles)**, which
 you can also browse from the **Store** page. For any other controller, create a profile on the **Profiles** page
 and use **Detect**, or import a profile.
 
@@ -145,7 +145,7 @@ temperature (hue and saturation on strips), buttons switch lights on and off or 
 
 ### Example: the Discord plugin
 
-Included and ready to set up.
+Install **Discord** from **Store › Plugins**.
 
 **Faders**
 
@@ -179,7 +179,6 @@ MixerCraft.exe
 Settings\     your settings and plugin data
 Profiles\     controller profiles
 Plugins\      installed plugins
-Defaults\     the profiles and plugins that come with MixerCraft, each copied in once
 Themes\       your themes
 Sounds\       soundboard files; recordings are in Sounds\Recordings
 Logs\         log files
@@ -226,7 +225,7 @@ your `PATH`. On Linux the libraries and tests build with the ALSA development pa
 | `crates/sound` | Soundboard playback and recording |
 | `crates/plugin-host` | Running MIDI Mixer plugins |
 | `crates/plugin-check`, `crates/profile-check` | Validators used by the plugin and profile repositories |
-| `assets` | Profiles, plugins and Node shipped with the program |
+| `assets` | Node, which ships with the program |
 
 In `crates/app/src/app`, each page of the program has its own file.
 

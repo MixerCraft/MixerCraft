@@ -6,7 +6,6 @@
 
 pub mod action;
 pub mod config;
-pub mod defaults;
 pub mod engine;
 pub mod feedback;
 pub mod gesture;

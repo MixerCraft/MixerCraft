@@ -311,14 +311,13 @@ impl MixerCraft {
             .checked_sub(1)
             .map(|last| self.plugin_sel.min(last))
         else {
-            ui.heading("Plugins");
-            ui.label("Plugins from MIDI Mixer work here unmodified. Drop a .mc or .midiMixerPlugin file on this window, or enable MIDI Mixer's plugin folder in Settings.");
             if diag::safe_mode() {
                 ui.label(
                     RichText::new("Safe mode is on: plugins are not loaded.")
                         .color(Color32::from_rgb(240, 180, 80)),
                 );
             }
+            self.no_plugin_prompt(ui);
             return;
         };
         let (name, id, running, state) = {

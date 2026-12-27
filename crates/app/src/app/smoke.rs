@@ -6,11 +6,35 @@ use super::*;
 fn temp_root(tag: &str) -> PathBuf {
     let root = std::env::temp_dir().join(format!("MixerCraft-smoke-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&root);
-    let assets = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets");
-    for folder in ["Profiles", "Plugins"] {
-        copy_dir_all(&assets.join(folder), &root.join(folder)).expect("copy shipped assets");
+    // What a user might have installed: two profiles and a plugin, all made up for these tests.
+    let profiles = root.join("Profiles");
+    std::fs::create_dir_all(&profiles).expect("make Profiles");
+    for name in ["Behringer X-TOUCH MINI", "Akai LPD8"] {
+        std::fs::write(profiles.join(format!("{name}.json")), profile_named(name))
+            .expect("write a profile");
     }
+    let plugin = root.join("Plugins").join(DEMO);
+    std::fs::create_dir_all(&plugin).expect("make the plugin");
+    std::fs::write(
+        plugin.join("plugin.json"),
+        format!(
+            r#"{{"id":"{DEMO}","name":"Demo","version":"1.0.0","author":"me","main":"index.js"}}"#
+        ),
+    )
+    .expect("write plugin.json");
+    std::fs::write(plugin.join("index.js"), "").expect("write index.js");
     root
+}
+
+/// The stand-in plugin every test app has.
+const DEMO: &str = "com.example.demo";
+
+/// The importer's sample profile under another name.
+fn profile_named(name: &str) -> String {
+    let sample = include_str!("../../../core/tests/fixtures/x-touch-mini.json");
+    let mut profile: serde_json::Value = serde_json::from_str(sample).expect("sample profile");
+    profile["name"] = name.into();
+    profile.to_string()
 }
 
 fn app(tag: &str) -> (MixerCraft, PathBuf) {
@@ -43,15 +67,10 @@ fn frames(app: &mut MixerCraft, ctx: &egui::Context, n: usize) {
 }
 
 #[test]
-fn the_app_builds_from_the_shipped_assets() {
+fn the_app_builds_with_profiles_and_a_plugin_installed() {
     let (app, root) = app("build");
-    assert_eq!(app.profiles.len(), 12, "all shipped profiles load");
-    assert!(
-        app.plugins
-            .iter()
-            .any(|p| p.id() == "com.mixercraft.discord"),
-        "the Discord plugin is installed by default"
-    );
+    assert_eq!(app.profiles.len(), 2);
+    assert!(app.plugins.iter().any(|p| p.id() == DEMO));
     assert!(!app.engine.profile().groups.is_empty());
     let _ = std::fs::remove_dir_all(root);
 }
@@ -132,7 +151,7 @@ fn every_page_and_tab_draws_without_panicking() {
 }
 
 #[test]
-fn every_shipped_profile_draws_on_every_profile_page() {
+fn every_profile_draws_on_every_profile_page() {
     let (mut app, root) = app("each");
     let ctx = egui::Context::default();
     for p in app.profiles.clone() {
@@ -168,7 +187,7 @@ fn deleting_a_profile_asks_first_and_then_removes_its_file() {
     assert!(file.exists(), "nothing is deleted until confirmed");
     app.delete_profile(&victim.id);
     assert!(!file.exists());
-    assert_eq!(app.profiles.len(), 11);
+    assert_eq!(app.profiles.len(), 1);
     assert_ne!(
         app.engine.profile().id,
         victim.id,
@@ -292,7 +311,7 @@ fn pages_draw_at_every_scale_and_window_size() {
     let _ = std::fs::remove_dir_all(root);
 }
 
-/// A fresh install where the shipped folders are missing or empty must still start and draw every page.
+/// A fresh install where the Profiles and Plugins folders are missing or empty must still start and draw every page.
 #[test]
 fn an_install_with_no_profiles_or_plugins_still_works() {
     let root = std::env::temp_dir().join(format!("MixerCraft-smoke-empty-{}", std::process::id()));
@@ -1106,16 +1125,13 @@ fn the_store_page_shows_the_catalogue_and_installs_from_a_download() {
     app.store_ui.maker = "Akai".into();
     frames(&mut app, &ctx, 2);
 
-    // Remove a shipped profile, then "download" it again from the store.
+    // Remove a profile, then "download" it again from the store.
     let entry = entries
         .iter()
         .find(|e| e.name == "Akai LPD8")
         .unwrap()
         .clone();
-    let text = std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/Profiles/Akai LPD8.json"),
-    )
-    .unwrap();
+    let text = profile_named("Akai LPD8");
     let id = app
         .profiles
         .iter()
@@ -1629,8 +1645,8 @@ fn plugin_updates_are_offered_skipped_and_installed() {
 #[test]
 fn a_stopped_plugin_can_be_deleted() {
     let (mut app, root) = app("delete-plugin");
-    let id = "com.mixercraft.discord";
-    let dir = app.plugin_mut(id).expect("shipped").installed.dir.clone();
+    let id = DEMO;
+    let dir = app.plugin_mut(id).expect("installed").installed.dir.clone();
     app.set_plugin_enabled(id, true);
     app.confirm_plugin_delete = Some(id.into());
     frames(&mut app, &egui::Context::default(), 2);
@@ -1690,8 +1706,8 @@ fn a_light_channel_has_knobs_in_place_of_gain() {
 fn a_plugin_channel_has_the_strip_parts_its_plugin_chose() {
     use mixercraft_plugin_host::protocol::{StripButton, StripStyle};
     let (mut app, root) = app("strip-style");
-    let id = "com.mixercraft.discord";
-    let plugin = app.plugin_mut(id).expect("shipped");
+    let id = DEMO;
+    let plugin = app.plugin_mut(id).expect("installed");
     plugin.strips.insert(
         "switch".into(),
         StripStyle::default().with(&serde_json::json!({ "button": "power" })),
@@ -2000,7 +2016,7 @@ fn solo_mutes_the_other_apps_and_puts_them_back_as_they_were() {
     assert!(!muted(&mut app, "discord.exe"));
     // It was muted before the solo, so it stays muted.
     assert!(muted(&mut app, "chrome.exe"));
-    assert!(app.solo.is_none());
+    assert!(app.solos.is_empty());
     let _ = std::fs::remove_dir_all(root);
 }
 
@@ -2157,8 +2173,8 @@ fn the_step_lists_keep_sound_screens_and_plugins_apart() {
     let (mut app, root) = app("step-lists");
     let ctx = egui::Context::default();
     wait_for_monitors(&mut app, &ctx);
-    let id = "com.mixercraft.discord";
-    let plugin = app.plugin_mut(id).expect("shipped");
+    let id = DEMO;
+    let plugin = app.plugin_mut(id).expect("installed");
     for (channel, name) in [
         ("switch", "Lamp"),
         ("voice", "Voice"),
@@ -2205,7 +2221,7 @@ fn the_step_lists_keep_sound_screens_and_plugins_apart() {
         .iter()
         .find(|p| p.id() == id)
         .map(|p| p.installed.manifest.name.clone())
-        .expect("shipped");
+        .expect("installed");
     let own = section(&name);
     let labels: Vec<&str> = own.entries.iter().map(|e| e.label.as_str()).collect();
     let has = |start: &str, end: &str| {
@@ -2254,7 +2270,7 @@ fn buttons_can_be_put_in_any_order() {
 fn a_button_can_have_several_steps_from_one_plugin() {
     let (app, root) = app("plugin-steps");
     let step = |button: &str| Action::Plugin {
-        plugin_id: "com.mixercraft.discord".into(),
+        plugin_id: DEMO.into(),
         button_id: button.into(),
         amount: None,
     };
@@ -2843,4 +2859,85 @@ fn a_small_knobs_reading_stays_up_while_it_is_turned() {
         value > 0.5,
         "dragged up, then nudged down a little: {value}"
     );
+}
+
+#[test]
+fn pages_with_nothing_installed_offer_the_store() {
+    let (mut app, root) = app("nothing-installed");
+    let ctx = egui::Context::default();
+    app.profiles.clear();
+    app.plugins.clear();
+    for page in [Page::Mixer, Page::Buttons, Page::Plugins] {
+        app.page = page;
+        frames(&mut app, &ctx, 3);
+    }
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_second_solo_moves_or_adds_as_chosen() {
+    use crate::prefs::SoloMode;
+    let (mut app, root) = app("solo-modes");
+    let ctx = egui::Context::default();
+    frames(&mut app, &ctx, 2);
+    for (group, id) in ["spotify.exe", "discord.exe", "chrome.exe"]
+        .iter()
+        .enumerate()
+    {
+        app.engine.set_target(group, Target::Session((*id).into()));
+    }
+    let heard = |app: &mut MixerCraft| {
+        ["spotify.exe", "discord.exe", "chrome.exe"].map(|id| !session(app, id).1)
+    };
+    // One of them is muted before any solo, and stays so afterwards.
+    app.audio.set_session_mute("chrome.exe", true).unwrap();
+    app.sessions = app.audio.sessions().unwrap();
+
+    // Move: the second takes over; pressing it again puts everything back.
+    app.toggle_channel_solo(0).unwrap();
+    assert_eq!(heard(&mut app), [true, false, false]);
+    app.toggle_channel_solo(1).unwrap();
+    assert_eq!(heard(&mut app), [false, true, false]);
+    assert!(app.is_soloed(1) && !app.is_soloed(0));
+    app.toggle_channel_solo(1).unwrap();
+    assert_eq!(heard(&mut app), [true, true, false]);
+
+    // Add: each is heard as well, and each can be dropped on its own.
+    app.store.update(|p| p.mixer.solo_mode = SoloMode::Add);
+    app.toggle_channel_solo(0).unwrap();
+    app.toggle_channel_solo(2).unwrap();
+    assert_eq!(heard(&mut app), [true, false, true]);
+    app.toggle_channel_solo(0).unwrap();
+    assert_eq!(heard(&mut app), [false, false, true]);
+    app.toggle_channel_solo(2).unwrap();
+    assert_eq!(heard(&mut app), [true, true, false]);
+    assert!(app.solos.is_empty());
+
+    // A plugin's channels are pressed once each, however quickly the solo moves.
+    app.store.update(|p| p.mixer.solo_mode = SoloMode::Move);
+    let plugin = app.plugin_mut(DEMO).expect("installed");
+    for name in ["a", "b", "c"] {
+        let mut channel = crate::plugins::PluginAssignment::default();
+        channel.name = name.into();
+        plugin.assignments.insert(name.into(), channel);
+    }
+    app.toggle_plugin_solo(DEMO, "a").unwrap();
+    app.toggle_plugin_solo(DEMO, "b").unwrap();
+    let muted: Vec<bool> = app
+        .plugin_mut(DEMO)
+        .unwrap()
+        .assignments
+        .values()
+        .map(|a| a.muted)
+        .collect();
+    assert_eq!(muted, [true, false, true]);
+    app.end_solo().unwrap();
+    assert!(
+        app.plugin_mut(DEMO)
+            .unwrap()
+            .assignments
+            .values()
+            .all(|a| !a.muted)
+    );
+    let _ = std::fs::remove_dir_all(root);
 }

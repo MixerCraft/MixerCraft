@@ -1,6 +1,6 @@
 //! MIDI Mixer profile files: import **and** export.
 //!
-//! Written against real exported profiles (12 devices, shipped in `assets/Profiles` and tested), not
+//! Written against real exported profiles (12 devices, kept in MixerCraft-Profiles and checked there), not
 //! guessed. Where a file omits a field, the default is what MIDI Mixer's own editor shows: faders and
 //! indicators default to CC, buttons to NoteOn; channel 1 (stored 0-based); control number 1; a pitch-bend
 //! range of 0..16256. Fields MixerCraft does not use (`isTrusted`, extra `delta` direction hints) are
@@ -338,29 +338,9 @@ pub fn export(profile: &Profile) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::Engine;
-    use crate::midi::MidiMessage;
     use crate::profile::{ButtonRole, IndicatorRole};
 
     const SAMPLE: &str = include_str!("../tests/fixtures/x-touch-mini.json");
-
-    /// Every profile shipped with the app (assets/Profiles), as (file name, contents).
-    fn shipped() -> Vec<(String, String)> {
-        let dir = concat!(env!("CARGO_MANIFEST_DIR"), "/../../assets/Profiles");
-        let mut out: Vec<_> = std::fs::read_dir(dir)
-            .expect("assets/Profiles exists")
-            .filter_map(Result::ok)
-            .filter(|e| e.path().extension().is_some_and(|x| x == "json"))
-            .map(|e| {
-                (
-                    e.file_name().to_string_lossy().into_owned(),
-                    std::fs::read_to_string(e.path()).unwrap(),
-                )
-            })
-            .collect();
-        out.sort();
-        out
-    }
 
     fn sample() -> Import {
         import(SAMPLE).expect("real preset imports")
@@ -524,66 +504,6 @@ mod tests {
     }
 
     #[test]
-    fn all_twelve_shipped_profiles_import_cleanly() {
-        let files = shipped();
-        assert_eq!(
-            files.len(),
-            12,
-            "{:?}",
-            files.iter().map(|f| &f.0).collect::<Vec<_>>()
-        );
-        for (file, json) in &files {
-            let i = import(json).unwrap_or_else(|e| panic!("{file}: {e}"));
-            assert!(i.warnings.is_empty(), "{file}: {:?}", i.warnings);
-            assert!(!i.profile.groups.is_empty(), "{file}");
-        }
-    }
-
-    #[test]
-    fn every_fader_in_every_shipped_profile_is_reachable() {
-        for (file, json) in shipped() {
-            let p = import(&json).unwrap().profile;
-            let engine = Engine::new(p.clone());
-            for g in &p.groups {
-                for id in &g.volume {
-                    let c = p.control(id).unwrap();
-                    let ControlKind::Fader(f) = &c.kind else {
-                        panic!("{file}: {} is not a fader", c.name)
-                    };
-                    // The message this control would send (an "up" tick for endless encoders).
-                    let raw = f.relative.map_or(64, |r| u16::from(r.up));
-                    let msg = match c.address.kind {
-                        MidiKind::ControlChange => MidiMessage::ControlChange {
-                            channel: c.address.channel,
-                            controller: c.address.number,
-                            value: raw as u8,
-                        },
-                        MidiKind::Note => MidiMessage::NoteOn {
-                            channel: c.address.channel,
-                            note: c.address.number,
-                            velocity: raw as u8,
-                        },
-                        MidiKind::PitchBend => MidiMessage::PitchBend {
-                            channel: c.address.channel,
-                            value: 8000,
-                        },
-                        MidiKind::ChannelPressure => MidiMessage::ChannelPressure {
-                            channel: c.address.channel,
-                            value: raw as u8,
-                        },
-                    };
-                    assert!(
-                        !engine.describe(msg).is_empty(),
-                        "{file}: fader “{}” ({:?}) maps to nothing",
-                        c.name,
-                        c.address
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
     fn extra_knobs_survive_a_round_trip_and_are_left_out_when_unused() {
         let sample = include_str!("../tests/fixtures/x-touch-mini.json");
         let mut p = import(sample).unwrap().profile;
@@ -596,15 +516,13 @@ mod tests {
 
     #[test]
     fn motor_faders_and_meters_use_their_real_ranges() {
-        let p = import(
-            &std::fs::read_to_string(concat!(
-                env!("CARGO_MANIFEST_DIR"),
-                "/../../assets/Profiles/Behringer X32 Producer.json"
-            ))
-            .unwrap(),
-        )
-        .unwrap()
-        .profile;
+        // A pitch-bend motor with no range of its own, and a meter with one.
+        let json = r#"{"name":"Desk","controls":{
+            "m":{"name":"Fader motor 2","type":"output","command":"pitch","channel":1,"control":1},
+            "v":{"name":"Meter 2","type":"output","command":"channel aftertouch","channel":0,"control":1,
+                 "minValue":17,"maxValue":30}},
+            "groups":{"g":{"name":"Fader 2","indicators":["m"],"meters":["v"]}}}"#;
+        let p = import(json).unwrap().profile;
         let motor = p
             .controls
             .iter()
@@ -630,16 +548,6 @@ mod tests {
             1,
             "the `meters` list is the peak-meter indicators"
         );
-    }
-
-    #[test]
-    fn export_then_import_gives_the_same_profile_for_every_shipped_file() {
-        for (file, json) in shipped() {
-            let first = import(&json).unwrap().profile;
-            let again = import(&export(&first)).unwrap_or_else(|e| panic!("{file}: {e}"));
-            assert!(again.warnings.is_empty(), "{file}: {:?}", again.warnings);
-            assert_eq!(again.profile, first, "{file} changed on a round trip");
-        }
     }
 
     #[test]
