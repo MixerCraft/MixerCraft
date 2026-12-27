@@ -269,3 +269,40 @@ fn every_frame_from_discord_is_read_however_it_arrives() {
         .unwrap();
     assert_eq!(String::from_utf8_lossy(&out.stdout), "a,b,é");
 }
+
+#[test]
+fn a_chosen_channel_is_used_when_discord_says_there_is_none() {
+    if std::process::Command::new("node")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        eprintln!("skipping: Node is not installed");
+        return;
+    }
+    let controller = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/Plugins/com.mixercraft.discord/lib/controller.js");
+    // Discord answers "none" throughout; the channel chosen is asked for by name, and only counts
+    // while you are one of the people in it.
+    let script = r#"
+        const { Controller } = require(process.argv[1]);
+        const room = (ids) => ({ id: "9", voice_states: ids.map((id) => ({ user: { id } })) });
+        const ask = async (selected, chosen) => {
+            const rpc = { request: async (cmd) => (cmd === "GET_CHANNEL" ? chosen : null) };
+            const got = await Controller.prototype.currentChannel.call({ selected, me: "1" }, rpc);
+            return got?.id ?? "none";
+        };
+        (async () => process.stdout.write([
+            await ask(null, room(["1"])),
+            await ask("9", room(["1", "2"])),
+            await ask("9", room(["2"])),
+        ].join(",")))();
+    "#;
+    let out = std::process::Command::new("node")
+        .arg("-e")
+        .arg(script)
+        .arg(controller)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "none,9,none");
+}

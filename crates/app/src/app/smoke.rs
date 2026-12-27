@@ -2523,10 +2523,13 @@ fn every_plugin_has_a_log_of_its_own_that_starts_at_information() {
         app.plugins[i].record(crate::logger::Level::Debug, "a detail");
         app.plugins[i].record(crate::logger::Level::Error, "Error: no\n    at x (y.js:1)");
         frames(&mut app, &ctx, 3);
-        assert_eq!(
-            app.plugins[i].log.text(),
-            "[info] hello\n[error] Error: no\n"
-        );
+        let shown: Vec<&str> = app.plugins[i]
+            .log
+            .lines()
+            .iter()
+            .map(|l| l.text.as_str())
+            .collect();
+        assert_eq!(shown, ["hello", "Error: no"]);
         assert!(std::fs::read_to_string(&path).unwrap().contains("hello"));
     }
     // A choice made on the tab is remembered and used.

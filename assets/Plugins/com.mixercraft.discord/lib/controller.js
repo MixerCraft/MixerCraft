@@ -70,6 +70,8 @@ class Controller {
     this.people = new Map(); // user id -> { assignment, name, volume, mute }
     this.talking = new Set(); // ids of the people speaking right now
     this.channel = null; // { id, name }
+    this.selected = null; // the id of the channel Discord last said you chose
+    this.told = null; // the last answer about your channel that went in the log
     this.subs = [];
     this.me = null;
     this.timer = null;
@@ -182,12 +184,13 @@ class Controller {
     // them under a key that Discord's messages may not match), so the channel is also checked often.
     rpc.transport?.on?.("message", (m) => {
       if (m?.cmd !== "DISPATCH") return;
+      if (m.evt === "VOICE_CHANNEL_SELECT") this.selected = m.data?.channel_id ?? null;
       if (/^VOICE_(CHANNEL|STATE)_/.test(m.evt)) void this.checkChannel();
       if (/^SPEAKING_(START|STOP)$/.test(m.evt)) this.speaking(m.data?.user_id, m.evt === "SPEAKING_START");
     });
     this.poll = setInterval(() => void this.checkChannel(), CHANNEL_POLL_MS);
     try {
-      await rpc.subscribe("VOICE_CHANNEL_SELECT", () => void this.checkChannel());
+      await answered(rpc.subscribe("VOICE_CHANNEL_SELECT", () => void this.checkChannel()));
     } catch (err) {
       console.warn("Discord won't announce channel changes:", err?.message ?? err);
     }
@@ -340,8 +343,9 @@ class Controller {
     const check = async () => {
       do {
         this.askAgain = false;
-        const channel = await answered(rpc.request("GET_SELECTED_VOICE_CHANNEL"));
+        const channel = await this.currentChannel(rpc);
         if (this.rpc !== rpc) return; // disconnected while waiting
+        this.note(channel);
         this.showChannel(channel);
       } while (this.askAgain && this.rpc === rpc);
     };
@@ -350,6 +354,27 @@ class Controller {
       .finally(() => { if (this.asking === asking) this.asking = null; });
     this.asking = asking;
     return asking;
+  }
+
+  /**
+   * The voice channel you are in, or null. Discord sometimes answers "none" for a channel you are
+   * in, so the channel it last said you chose is then asked for by name, and used if you are in it.
+   */
+  async currentChannel(rpc) {
+    const channel = await answered(rpc.request("GET_SELECTED_VOICE_CHANNEL"));
+    if (channel?.id || !this.selected) return channel;
+    const chosen = await answered(rpc.request("GET_CHANNEL", { channel_id: this.selected }));
+    return chosen?.voice_states?.some((vs) => vs?.user?.id === this.me) ? chosen : null;
+  }
+
+  /** Put Discord's answer in the plugin's log, only when it differs from the last one. */
+  note(channel) {
+    const text = channel?.id
+      ? `Voice channel: ${channel.name || "unnamed"}, ${channel.voice_states?.length ?? 0} people`
+      : "Discord says you are not in a voice channel";
+    if (text === this.told) return;
+    this.told = text;
+    console.log(text);
   }
 
   showChannel(channel) {
@@ -501,7 +526,10 @@ class Controller {
                   ui.slider("pv:" + id, "", clamp01(p.volume / 200), { percent: true }),
                 ]))
               : [ui.text("Nobody else is here.", { style: "muted" })])
-          : [ui.text("Join a voice channel and everyone in it gets a volume fader here, and on the Assign tab.", { style: "muted" })],
+          : [
+              ui.text("Join a voice channel and everyone in it gets a volume fader here, and on the Assign tab.", { style: "muted" }),
+              ui.text("Already in one? Leave it and join again.", { style: "muted" }),
+            ],
         { id: "people" }));
     }
     this.screen.show(ui.column(children));

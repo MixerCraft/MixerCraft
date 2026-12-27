@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.9.4
+
+* Discord plugin 1.2.3: if Discord says you are in no voice channel, the channel you last joined is asked for
+  directly, so joining it again brings up its faders.
+* The Discord plugin's log says which voice channel Discord reports, and how many people are in it.
+* Every plugin's **Log** tab shows the date and time of each line, and keeps earlier lines after a restart, so it
+  matches the log file.
+
 ## 0.9.3
 
 * A light's **Temp**, **Hue** and **Sat** knobs turn in finer steps, and show their value the whole time you scroll or

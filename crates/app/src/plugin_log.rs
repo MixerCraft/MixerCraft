@@ -7,13 +7,15 @@
 use crate::logger::{self, Level};
 use std::collections::VecDeque;
 use std::fs::File;
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 
 /// How many lines the Log tab keeps.
 const MAX_LINES: usize = 500;
 /// A log file that reaches this size is moved to `.old` and started again.
 const MAX_BYTES: u64 = 1_000_000;
+/// How much of the file is read back for the Log tab.
+const LOAD_BYTES: u64 = 64 * 1024;
 
 /// What is written at each level, in plain words.
 pub fn describe(level: Level) -> &'static str {
@@ -45,6 +47,8 @@ pub fn level_of(word: &str) -> Level {
 
 /// One line on the Log tab.
 pub struct Line {
+    /// When it happened, as the file writes it.
+    pub time: String,
     pub level: Level,
     pub text: String,
 }
@@ -94,8 +98,13 @@ impl PluginLog {
 
     /// Apply the user's choices.
     pub fn configure(&mut self, path: PathBuf, enabled: bool, level: Level) {
-        if self.path.as_ref() != Some(&path) || !enabled {
+        let new_path = self.path.as_ref() != Some(&path);
+        if new_path || !enabled {
             self.file = None;
+        }
+        // Show what the file already holds, so the screen and the file say the same.
+        if new_path && self.lines.is_empty() {
+            self.lines = saved_lines(&path);
         }
         self.path = Some(path);
         self.enabled = enabled;
@@ -134,17 +143,18 @@ impl PluginLog {
             for secret in &self.secrets {
                 text = text.replace(secret.as_str(), "********");
             }
-            self.write(level, &text);
+            let time = logger::utc_now();
+            self.write(&time, level, &text);
             if self.lines.len() >= MAX_LINES {
                 self.lines.pop_front();
             }
-            self.lines.push_back(Line { level, text });
+            self.lines.push_back(Line { time, level, text });
         }
     }
 
     /// Add one line to the file, opening it first if need be. A log that can't be written is
     /// still shown on screen.
-    fn write(&mut self, level: Level, text: &str) {
+    fn write(&mut self, time: &str, level: Level, text: &str) {
         let Some(path) = &self.path else { return };
         if self.size >= MAX_BYTES {
             self.file = None;
@@ -161,7 +171,7 @@ impl PluginLog {
             self.size = std::fs::metadata(path).map_or(0, |m| m.len());
         }
         if let Some(file) = &mut self.file {
-            let line = format!("{} {:<5} {text}\n", logger::utc_now(), level.id());
+            let line = format!("{time} {:<5} {text}\n", level.id());
             if file.write_all(line.as_bytes()).is_ok() {
                 self.size += line.len() as u64;
             }
@@ -172,7 +182,7 @@ impl PluginLog {
     pub fn text(&self) -> String {
         self.lines
             .iter()
-            .map(|l| format!("[{}] {}\n", l.level.id(), l.text))
+            .map(|l| format!("{} [{}] {}\n", l.time, l.level.id(), l.text))
             .collect()
     }
 
@@ -185,6 +195,37 @@ impl PluginLog {
             let _ = std::fs::write(path, "");
         }
     }
+}
+
+/// The newest lines of a log file, reading no more than its last `LOAD_BYTES`.
+fn saved_lines(path: &Path) -> VecDeque<Line> {
+    let mut bytes = Vec::new();
+    let Ok(mut file) = File::open(path) else {
+        return VecDeque::new();
+    };
+    let size = file.metadata().map_or(0, |m| m.len());
+    let skipped = size.saturating_sub(LOAD_BYTES);
+    if file.seek(SeekFrom::Start(skipped)).is_err() || file.read_to_end(&mut bytes).is_err() {
+        return VecDeque::new();
+    }
+    let text = String::from_utf8_lossy(&bytes);
+    let mut lines: VecDeque<Line> = text
+        .lines()
+        // Starting part way through the file, the first line is only the end of one.
+        .skip(usize::from(skipped > 0))
+        .filter_map(|line| {
+            let (date, rest) = line.split_once(" UTC ")?;
+            let (word, text) = rest.split_at_checked(6)?;
+            Some(Line {
+                time: format!("{date} UTC"),
+                level: level_of(word.trim()),
+                text: text.to_string(),
+            })
+        })
+        .collect();
+    let extra = lines.len().saturating_sub(MAX_LINES);
+    lines.drain(..extra);
+    lines
 }
 
 #[cfg(test)]
@@ -204,7 +245,7 @@ mod tests {
         log.set_secrets(["hunter2".to_string()]);
         log.add(Level::Error, error);
         log.add(Level::Debug, "a detail");
-        assert_eq!(log.text(), "[error] Error: no, ********\n");
+        assert!(log.text().ends_with(" UTC [error] Error: no, ********\n"));
 
         log.configure(path.clone(), true, Level::Debug);
         log.add(Level::Error, error);
@@ -219,6 +260,11 @@ mod tests {
             "{saved}"
         );
         assert!(!saved.contains("while off"), "{saved}");
+
+        // Opening MixerCraft again shows what was written before.
+        let mut again = PluginLog::default();
+        again.configure(path.clone(), true, Level::Info);
+        assert_eq!(again.text(), log.text());
 
         log.clear();
         assert!(log.lines().is_empty());
