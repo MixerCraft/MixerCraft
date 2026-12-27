@@ -6,7 +6,9 @@
 
 use crate::channel;
 use crate::style::Palette;
+use crate::widgets::{ViewIcon, view_button};
 use eframe::egui::{self, RichText};
+use mixercraft_audio::Peaks;
 use mixercraft_core::profile::KnobRole;
 use mixercraft_plugin_host::protocol::{StripButton, StripStyle};
 use serde_json::Value;
@@ -43,6 +45,8 @@ pub struct StripLights {
 pub struct StripChannel {
     pub volume: f32,
     pub meter: f32,
+    /// The small lamp: `None` if the strip has none, else whether it is lit.
+    pub lamp: Option<bool>,
     pub muted: bool,
     /// Which parts the strip has.
     pub style: StripStyle,
@@ -68,6 +72,67 @@ pub enum ChannelEvent {
 pub struct Done {
     pub events: Vec<ScreenEvent>,
     pub channels: Vec<ChannelEvent>,
+    /// The group of strips the user asked to see in a window of its own, by [`StripGroup::key`].
+    pub pop_out: Option<String>,
+}
+
+/// Strips that belong together on a screen: those of one section, or those outside any section.
+pub struct StripGroup<'a> {
+    /// The section's `id`, or its place among the groups; empty for strips outside any section.
+    pub key: String,
+    pub title: &'a str,
+    /// The `strip` elements, in the order the screen shows them.
+    pub strips: Vec<&'a Value>,
+}
+
+/// The groups of strips on a screen that can be popped out. A section says `popOut: false` to stay.
+pub fn strip_groups(tree: &Value) -> Vec<StripGroup<'_>> {
+    /// Walk the tree, adding each strip to the group `at`: the innermost section around it.
+    fn walk<'a>(v: &'a Value, at: usize, depth: usize, found: &mut Vec<(bool, StripGroup<'a>)>) {
+        if depth > MAX_DEPTH {
+            return;
+        }
+        let mut at = at;
+        match str_of(v, "type") {
+            "strip" => {
+                if found[at].1.strips.len() < MAX_NODES {
+                    found[at].1.strips.push(v);
+                }
+            }
+            "section" => {
+                at = found.len();
+                let id = str_of(v, "id");
+                let key = if id.is_empty() {
+                    format!("#{at}")
+                } else {
+                    id.to_string()
+                };
+                let group = StripGroup {
+                    key,
+                    title: str_of(v, "title"),
+                    strips: Vec::new(),
+                };
+                found.push((flag(v, "popOut", true), group));
+            }
+            _ => {}
+        }
+        if let Some(list) = v.get("children").and_then(Value::as_array) {
+            for c in list {
+                walk(c, at, depth + 1, found);
+            }
+        }
+    }
+    let loose = StripGroup {
+        key: String::new(),
+        title: "",
+        strips: Vec::new(),
+    };
+    let mut found = vec![(true, loose)];
+    walk(tree, 0, 0, &mut found);
+    found
+        .into_iter()
+        .filter_map(|(may, group)| may.then_some(group))
+        .collect()
 }
 
 /// A screen as the plugin last described it, plus what the user is doing to it right now.
@@ -116,11 +181,30 @@ pub fn show(
         done: Done::default(),
         nodes: 0,
         busy_now: HashSet::new(),
+        poppable: Vec::new(),
+        sections: 0,
     };
     let tree = state.tree.clone();
+    // Groups with a channel to show get a button that pops them out.
+    for group in strip_groups(&tree) {
+        let shown = group
+            .strips
+            .iter()
+            .any(|s| channels.contains_key(str_of(s, "channel")));
+        if shown {
+            cx.poppable.push(group.key);
+        }
+    }
     if tree.is_null() {
         ui.label(RichText::new("This screen is empty.").color(pal.muted));
     } else {
+        if cx.poppable.iter().any(String::is_empty) {
+            // Loose strips have no title row, so their button gets a line of its own, at the right.
+            ui.horizontal(|ui| {
+                let right = egui::Layout::right_to_left(egui::Align::Center);
+                ui.with_layout(right, |ui| pop_out_button(ui, &mut cx, ""));
+            });
+        }
         node(ui, &tree, state, &mut cx, 0);
     }
     state.busy = cx.busy_now;
@@ -134,6 +218,18 @@ struct Cx<'a> {
     done: Done,
     nodes: usize,
     busy_now: HashSet<String>,
+    /// The keys of the groups of strips that can be popped out.
+    poppable: Vec<String>,
+    /// Sections met so far, which numbers those without an `id` as [`strip_groups`] does.
+    sections: usize,
+}
+
+/// The button that opens a group of strips in the strips-only window.
+fn pop_out_button(ui: &mut egui::Ui, cx: &mut Cx<'_>, key: &str) {
+    let tip = "Strips only: shrink the window to just these channels, for a corner of the screen or a touch screen";
+    if view_button(ui, cx.pal, ViewIcon::Strips, tip) {
+        cx.done.pop_out = Some(key.to_string());
+    }
 }
 
 /// A text property, or "".
@@ -144,6 +240,29 @@ fn str_of<'a>(v: &'a Value, key: &str) -> &'a str {
 /// Cut text to the maximum length.
 fn clip(s: &str) -> String {
     s.chars().take(MAX_TEXT).collect()
+}
+
+/// Characters common in names that MixerCraft's fonts lack, swapped for ones that look alike.
+pub fn lookalikes(s: &str) -> String {
+    s.chars()
+        .map(|c| match c {
+            '\u{30FB}' | '\u{FF65}' => '\u{00B7}', // Japanese middle dots
+            '\u{FE31}' | '\u{2503}' | '\u{FF5C}' | '\u{4E28}' => '|', // decorative bars
+            _ => c,
+        })
+        .collect()
+}
+
+/// Text from a plugin without the symbols MixerCraft's fonts can't draw, which would show as
+/// empty boxes: names often carry decorative ones. Letters and numbers are always kept.
+pub fn drawable(ui: &egui::Ui, s: &str) -> String {
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    ui.fonts_mut(|fonts| {
+        lookalikes(&clip(s))
+            .chars()
+            .filter(|&c| c.is_alphanumeric() || c.is_whitespace() || fonts.has_glyph(&font, c))
+            .collect()
+    })
 }
 
 /// A true/false property.
@@ -191,6 +310,12 @@ fn node(ui: &mut egui::Ui, v: &Value, st: &mut ScreenState, cx: &mut Cx<'_>, dep
         "strip" => strip(ui, v, cx),
         "section" => {
             let title = str_of(v, "title");
+            cx.sections += 1;
+            let key = match str_of(v, "id") {
+                "" => format!("#{}", cx.sections),
+                id => id.to_string(),
+            };
+            let pops = cx.poppable.contains(&key);
             egui::Frame::new()
                 .fill(pal.raised)
                 .stroke(egui::Stroke::new(1.0, pal.divider))
@@ -198,15 +323,22 @@ fn node(ui: &mut egui::Ui, v: &Value, st: &mut ScreenState, cx: &mut Cx<'_>, dep
                 .inner_margin(10.0)
                 .show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    if !title.is_empty() {
-                        ui.label(RichText::new(clip(title)).strong().size(15.0));
+                    if !title.is_empty() || pops {
+                        let title = drawable(ui, title);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(title).strong().size(15.0));
+                            if pops {
+                                let right = egui::Layout::right_to_left(egui::Align::Center);
+                                ui.with_layout(right, |ui| pop_out_button(ui, cx, &key));
+                            }
+                        });
                         ui.add_space(4.0);
                     }
                     ui.vertical(|ui| children(ui, v, st, cx, depth));
                 });
         }
         "text" => {
-            let text = clip(str_of(v, "text"));
+            let text = drawable(ui, str_of(v, "text"));
             let rich = match str_of(v, "style") {
                 "heading" => RichText::new(text).heading(),
                 "muted" => RichText::new(text).color(pal.muted),
@@ -356,6 +488,56 @@ fn node(ui: &mut egui::Ui, v: &Value, st: &mut ScreenState, cx: &mut Cx<'_>, dep
     }
 }
 
+/// Draw one group of strips on its own, for the strips-only window: side by side, or wrapped onto
+/// as many rows as they need. Returns what the user did and the height of one row.
+pub fn show_strips(
+    ui: &mut egui::Ui,
+    strips: &[&Value],
+    wrap: bool,
+    pal: &Palette,
+    channels: &BTreeMap<String, StripChannel>,
+) -> (Done, f32) {
+    let mut cx = Cx {
+        pal,
+        channels,
+        done: Done::default(),
+        nodes: 0,
+        busy_now: HashSet::new(),
+        poppable: Vec::new(),
+        sections: 0,
+    };
+    let across = if wrap {
+        let step = strip_width(strips, channels) + ui.spacing().item_spacing.x;
+        (((ui.available_width() + ui.spacing().item_spacing.x) / step) as usize).max(1)
+    } else {
+        usize::MAX
+    };
+    let mut height = 0.0_f32;
+    for row in strips.chunks(across.min(strips.len().max(1))) {
+        let drawn = ui.horizontal_top(|ui| {
+            for v in row {
+                strip(ui, v, &mut cx);
+            }
+        });
+        height = height.max(drawn.response.rect.height());
+    }
+    (cx.done, height)
+}
+
+/// The width of the widest of these strips.
+pub fn strip_width(strips: &[&Value], channels: &BTreeMap<String, StripChannel>) -> f32 {
+    let knobs = strips.iter().any(|s| {
+        channels
+            .get(str_of(s, "channel"))
+            .is_some_and(|c| !c.knobs.is_empty())
+    });
+    if knobs {
+        KNOB_STRIP_SIZE.x
+    } else {
+        STRIP_SIZE.x
+    }
+}
+
 /// A channel drawn as the mixer draws one: name, fader, level meter and mute button. The values come
 /// straight from the plugin's channel, so they move without the screen being sent again.
 fn strip(ui: &mut egui::Ui, v: &Value, cx: &mut Cx<'_>) {
@@ -364,7 +546,7 @@ fn strip(ui: &mut egui::Ui, v: &Value, cx: &mut Cx<'_>) {
     let Some(ch) = cx.channels.get(id) else {
         return;
     };
-    let name = clip(str_of(v, "label"));
+    let name = drawable(ui, str_of(v, "label"));
     // What the top of the fader stands for, where that isn't 100.
     let top = number(v, "max").map_or(100.0, |m| m.clamp(1.0, 10_000.0) as f32);
     let suffix: String = v
@@ -404,13 +586,18 @@ fn strip(ui: &mut egui::Ui, v: &Value, cx: &mut Cx<'_>) {
                 ui.vertical_centered(|ui| {
                     ui.add(egui::Label::new(RichText::new(&name).size(13.0)).truncate())
                         .on_hover_text(&name);
-                    ui.add_space(6.0);
+                    let room = if ch.lamp.is_some() {
+                        channel::LAMP_ROOM
+                    } else {
+                        0.0
+                    };
+                    ui.add_space(6.0 + room);
                     let total = if !style.meter {
                         channel::FADER_W
                     } else {
                         channel::FADER_W + 8.0 + channel::METER_W
                     };
-                    ui.horizontal(|ui| {
+                    let row = ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 8.0;
                         ui.add_space(((width - total) / 2.0).max(0.0));
                         let fader = ui.make_persistent_id(("screen_fader", id));
@@ -422,9 +609,12 @@ fn strip(ui: &mut egui::Ui, v: &Value, cx: &mut Cx<'_>) {
                         if style.meter {
                             let level = if ch.muted { 0.0 } else { ch.meter };
                             let meter = ui.make_persistent_id(("screen_meter", id));
-                            channel::stereo_meter(ui, meter, [level; 2], true, pal);
+                            channel::level_meter(ui, meter, Peaks::mono(level), true, pal);
                         }
                     });
+                    if let Some(lit) = ch.lamp {
+                        channel::lamp(ui, row.response.rect, width, total, lit, pal);
+                    }
                     ui.add_space(2.0);
                     let readout = if off {
                         "Off".to_string()
@@ -616,6 +806,26 @@ mod tests {
             {"type":"separator"},
             {"type":"mystery-element-from-the-future"}
         ]})
+    }
+
+    #[test]
+    fn strips_are_grouped_by_the_section_around_them() {
+        let strip = |id: &str| json!({"type":"strip","channel":id});
+        let tree = json!({"type":"column","children":[
+            strip("loose"),
+            {"type":"section","title":"Sound","children":[strip("a"),
+                {"type":"section","id":"people","title":"Room",
+                 "children":[{"type":"row","children":[strip("b"), strip("c")]}]}]},
+            {"type":"section","title":"Stays put","popOut":false,"children":[strip("d")]}]});
+        let groups = strip_groups(&tree);
+        let found: Vec<(&str, &str, usize)> = groups
+            .iter()
+            .map(|g| (g.key.as_str(), g.title, g.strips.len()))
+            .collect();
+        assert_eq!(
+            found,
+            [("", "", 1), ("#1", "Sound", 1), ("people", "Room", 2)]
+        );
     }
 
     #[test]

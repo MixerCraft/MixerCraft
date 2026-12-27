@@ -106,7 +106,7 @@ process.on('message', (m) => {
 });
 
 const MixerCraft = {
-  version: 4,
+  version: 5,
   ui,
   /**
    * List an assignment or button type under a sub-menu where the user chooses it. `path` is a name, or a
@@ -124,6 +124,13 @@ const MixerCraft = {
    */
   stripStyle(id, options) {
     send(['plugin-setStripStyle', null, [String(id), options || {}]]);
+  },
+  /**
+   * Give the mixer strip of an assignment a small lamp, like the one on a piece of hardware, and light it
+   * or put it out. Use it for something that is happening now, such as a person speaking.
+   */
+  lamp(id, on) {
+    send(['plugin-setStripLamp', null, [String(id), !!on]]);
   },
   /**
    * Give a button type a number the user types where the button is set up. `handler(number)` runs on a

@@ -59,6 +59,10 @@ A plugin's channel gets the same strip as an app: fader, level meter, mute and S
 a channel, leave it out with `stripStyle(channelId, { meter, solo, button })`, for example `{ solo: false }` or
 `{ button: 'power' }`. See [Choosing what a strip has](PLUGIN_SCREENS.md#choosing-what-a-strip-has).
 
+**Lamps and pop-out windows.** `lamp(channelId, on)` puts a small lamp on a channel's strip to show someone
+speaking or something active, and any section of strips on your page can be popped out into a window of its own. See
+[the lamp](PLUGIN_SCREENS.md#speaking-or-active-lamp) and [pop-out windows](PLUGIN_SCREENS.md#pop-out-window).
+
 ## Button steps
 
 Each plugin has one entry in a button's list of steps, holding its own actions and then its channels:

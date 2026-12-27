@@ -369,3 +369,136 @@ pub fn info(ui: &mut egui::Ui, pal: &Palette, text: &str) {
             });
         });
 }
+
+/// Which picture a view button carries. `Strips` and `FullWindow` show what pressing gives; the
+/// two-way switches swap pictures to show how things are now.
+#[derive(Clone, Copy, PartialEq)]
+pub enum ViewIcon {
+    /// Faders on their own.
+    Strips,
+    /// The window with its side bar.
+    FullWindow,
+    /// Channels are wrapped onto rows.
+    Wrapped,
+    /// Channels are in one row.
+    OneRow,
+    /// Volume jumps are avoided: a change is smooth.
+    Smooth,
+    /// Volumes jump to the fader.
+    Jumps,
+}
+
+/// The switch between one row of channels and wrapped rows. `true` when pressed.
+pub fn wrap_button(ui: &mut egui::Ui, pal: &crate::style::Palette, wrapped: bool) -> bool {
+    let (icon, tip) = if wrapped {
+        (
+            ViewIcon::Wrapped,
+            "Channels are wrapped onto rows. Click to put them in one row",
+        )
+    } else {
+        (
+            ViewIcon::OneRow,
+            "Channels are in one row. Click to wrap them onto rows",
+        )
+    };
+    view_button(ui, pal, icon, tip)
+}
+
+/// The switch for avoiding volume jumps. `true` when pressed.
+pub fn jumps_button(ui: &mut egui::Ui, pal: &crate::style::Palette, avoiding: bool) -> bool {
+    let (icon, tip) = if avoiding {
+        (
+            ViewIcon::Smooth,
+            "Avoiding volume jumps: a fader does nothing until you move it to where the volume \
+             already is. Click to let volumes jump",
+        )
+    } else {
+        (
+            ViewIcon::Jumps,
+            "Volumes jump to the fader as soon as you move it. Click to avoid jumps",
+        )
+    };
+    view_button(ui, pal, icon, tip)
+}
+
+/// A square button with one of the [`ViewIcon`]s; `tip` says what it does.
+pub fn view_button(
+    ui: &mut egui::Ui,
+    pal: &crate::style::Palette,
+    icon: ViewIcon,
+    tip: &str,
+) -> bool {
+    let (rect, resp) = ui.allocate_exact_size(egui::Vec2::splat(32.0), egui::Sense::click());
+    let name = match icon {
+        ViewIcon::Strips => "Strips only",
+        ViewIcon::FullWindow => "Full view",
+        ViewIcon::Wrapped => "Wrapped onto rows",
+        ViewIcon::OneRow => "One row",
+        ViewIcon::Smooth => "Avoiding volume jumps",
+        ViewIcon::Jumps => "Volumes jump to the fader",
+    };
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    let fill = if resp.hovered() {
+        pal.hover
+    } else {
+        pal.raised
+    };
+    ui.painter().rect_filled(rect, 8.0, fill);
+    let at = rect.center();
+    let line = Stroke::new(1.5, pal.text);
+    let p = ui.painter();
+    match icon {
+        ViewIcon::Strips => {
+            for (x, handle) in [(-6.0, 3.0), (0.0, -3.0), (6.0, 1.0)] {
+                p.vline(at.x + x, at.y - 8.0..=at.y + 8.0, line);
+                let knob =
+                    egui::Rect::from_center_size(at + egui::vec2(x, handle), egui::vec2(5.0, 3.0));
+                p.rect_filled(knob, 1.0, pal.text);
+            }
+        }
+        ViewIcon::Wrapped => {
+            // Six channels in two rows of three.
+            for x in [-7.0, 0.0, 7.0] {
+                for y in [-5.0, 5.0] {
+                    let strip =
+                        egui::Rect::from_center_size(at + egui::vec2(x, y), egui::vec2(4.0, 8.0));
+                    p.rect_filled(strip, 1.0, pal.text);
+                }
+            }
+        }
+        ViewIcon::OneRow => {
+            // Three channels side by side.
+            for x in [-7.0, 0.0, 7.0] {
+                let strip =
+                    egui::Rect::from_center_size(at + egui::vec2(x, 0.0), egui::vec2(4.0, 18.0));
+                p.rect_filled(strip, 1.0, pal.text);
+            }
+        }
+        ViewIcon::Smooth => {
+            // A level easing from low to high.
+            let points = [(-9.0, 6.0), (-1.0, 6.0), (1.0, -6.0), (9.0, -6.0)]
+                .map(|(x, y)| at + egui::vec2(x, y));
+            p.add(egui::epaint::CubicBezierShape::from_points_stroke(
+                points,
+                false,
+                egui::Color32::TRANSPARENT,
+                Stroke::new(2.0, pal.text),
+            ));
+        }
+        ViewIcon::Jumps => {
+            // The same rise made in one step.
+            let step = [(-9.0, 6.0), (0.0, 6.0), (0.0, -6.0), (9.0, -6.0)]
+                .map(|(x, y)| at + egui::vec2(x, y));
+            p.add(egui::Shape::line(step.to_vec(), Stroke::new(2.0, pal.text)));
+        }
+        ViewIcon::FullWindow => {
+            let window = egui::Rect::from_center_size(at, egui::vec2(20.0, 16.0));
+            p.rect_stroke(window, 2.0, line, egui::StrokeKind::Middle);
+            p.vline(window.left() + 7.0, window.y_range(), line);
+            for dy in [-3.0, 1.0] {
+                p.hline(window.left() + 2.5..=window.left() + 4.5, at.y + dy, line);
+            }
+        }
+    }
+    resp.on_hover_text(tip).clicked()
+}

@@ -1,6 +1,6 @@
 //! A stand-in audio system with a few pretend apps and devices, for tests and other platforms.
 
-use crate::{AudioBackend, AudioError, DeviceInfo, Flow, Result, SessionInfo};
+use crate::{AudioBackend, AudioError, DeviceInfo, Flow, Peaks, Result, SessionInfo};
 
 /// A fake mixer with a few apps and devices. Peaks wobble a little on each `sessions()` call.
 pub struct MockBackend {
@@ -19,7 +19,7 @@ impl Default for MockBackend {
             volume,
             muted: false,
             peak: 0.0,
-            peaks: [0.0; 2],
+            peaks: Peaks::default(),
         };
         let d = |id: &str, name: &str, flow, is_default| DeviceInfo {
             id: id.into(),
@@ -66,8 +66,8 @@ impl AudioBackend for MockBackend {
                     (((t * 0.2) + i as f32 * 2.0 + phase).sin() * 0.5 + 0.5) * s.volume
                 }
             };
-            s.peaks = [wobble(0.0), wobble(0.7)];
-            s.peak = s.peaks[0].max(s.peaks[1]);
+            s.peaks = Peaks::stereo(wobble(0.0), wobble(0.7));
+            s.peak = s.peaks.loudest();
         }
         Ok(self.sessions.clone())
     }
@@ -90,7 +90,7 @@ impl AudioBackend for MockBackend {
                         (((t * 0.15) + i as f32 * 1.3 + phase).sin() * 0.5 + 0.5) * d.volume
                     }
                 };
-                (d.id.clone(), [w(0.0), w(0.5)])
+                (d.id.clone(), Peaks::stereo(w(0.0), w(0.5)))
             })
             .collect())
     }

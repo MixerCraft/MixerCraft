@@ -424,23 +424,7 @@ impl MixerCraft {
                 let pal = self.style.palette.clone();
                 let sid = self.plugin_screen.clone();
                 let mut done = crate::screen_ui::Done::default();
-                let mut channels = self.plugins[i].strip_channels();
-                let chosen = self.store.get().mixer.colours.clone();
-                let rgb = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
-                let plugin = self.plugins[i].id().to_string();
-                for (id, c) in &mut channels {
-                    let leaf = Target::Plugin {
-                        plugin_id: plugin.clone(),
-                        assignment_id: id.clone(),
-                    };
-                    c.colours = crate::screen_ui::StripLights {
-                        active: rgb(chosen.assigned),
-                        muted: rgb(chosen.muted),
-                        soloed: rgb(chosen.solo),
-                    };
-                    c.soloed = self.is_heard_by_solo(&leaf);
-                    c.silenced = self.is_muted_by_solo(&leaf);
-                }
+                let channels = self.screen_channels(i);
                 match self.plugins[i].screens.get_mut(&sid) {
                     Some(state) => {
                         egui::ScrollArea::both()
@@ -459,25 +443,61 @@ impl MixerCraft {
                         self.plugin_tab = PluginTab::Info;
                     }
                 }
-                for (element, value) in done.events {
-                    self.plugins[i].send_screen_event(&sid, &element, value);
+                if let Some(group) = done.pop_out.take() {
+                    let strips = super::strips_view::PluginStrips {
+                        plugin: self.plugins[i].id().to_string(),
+                        screen: sid.clone(),
+                        group,
+                    };
+                    self.show_plugin_strips(ui.ctx(), strips);
                 }
-                for event in done.channels {
-                    match event {
-                        ChannelEvent::Volume(id, volume) => {
-                            self.plugins[i].send_volume(&id, volume);
-                        }
-                        ChannelEvent::Mute(id) => self.plugins[i].press(&id, ButtonKind::Mute),
-                        ChannelEvent::Solo(id) => {
-                            let plugin = self.plugins[i].id().to_string();
-                            if let Err(e) = self.toggle_plugin_solo(&plugin, &id) {
-                                self.notify(e);
-                            }
-                        }
+                self.apply_screen(i, &sid, done);
+            }
+            PluginTab::Log => self.plugin_log_tab(ui, i),
+        }
+    }
+
+    /// Plugin `i`'s channels as its strips show them, with the mixer's light colours and solo.
+    pub(super) fn screen_channels(
+        &self,
+        i: usize,
+    ) -> std::collections::BTreeMap<String, crate::screen_ui::StripChannel> {
+        let mut channels = self.plugins[i].strip_channels();
+        let chosen = self.store.get().mixer.colours.clone();
+        let rgb = |c: [u8; 3]| Color32::from_rgb(c[0], c[1], c[2]);
+        let plugin = self.plugins[i].id().to_string();
+        for (id, c) in &mut channels {
+            let leaf = Target::Plugin {
+                plugin_id: plugin.clone(),
+                assignment_id: id.clone(),
+            };
+            c.colours = crate::screen_ui::StripLights {
+                active: rgb(chosen.assigned),
+                muted: rgb(chosen.muted),
+                soloed: rgb(chosen.solo),
+            };
+            c.soloed = self.is_heard_by_solo(&leaf);
+            c.silenced = self.is_muted_by_solo(&leaf);
+        }
+        channels
+    }
+
+    /// Pass on to plugin `i` what the user did on its screen `sid`.
+    pub(super) fn apply_screen(&mut self, i: usize, sid: &str, done: crate::screen_ui::Done) {
+        for (element, value) in done.events {
+            self.plugins[i].send_screen_event(sid, &element, value);
+        }
+        for event in done.channels {
+            match event {
+                ChannelEvent::Volume(id, volume) => self.plugins[i].send_volume(&id, volume),
+                ChannelEvent::Mute(id) => self.plugins[i].press(&id, ButtonKind::Mute),
+                ChannelEvent::Solo(id) => {
+                    let plugin = self.plugins[i].id().to_string();
+                    if let Err(e) = self.toggle_plugin_solo(&plugin, &id) {
+                        self.notify(e);
                     }
                 }
             }
-            PluginTab::Log => self.plugin_log_tab(ui, i),
         }
     }
 

@@ -68,6 +68,7 @@ class Controller {
     this.buttons = {};
     this.faders = {};
     this.people = new Map(); // user id -> { assignment, name, volume, mute }
+    this.talking = new Set(); // ids of the people speaking right now
     this.channel = null; // { id, name }
     this.subs = [];
     this.me = null;
@@ -180,7 +181,9 @@ class Controller {
     // Discord's announcements are used to react at once, but they can be missed (the library files
     // them under a key that Discord's messages may not match), so the channel is also checked often.
     rpc.transport?.on?.("message", (m) => {
-      if (m?.cmd === "DISPATCH" && /^VOICE_(CHANNEL|STATE)_/.test(m.evt)) void this.checkChannel();
+      if (m?.cmd !== "DISPATCH") return;
+      if (/^VOICE_(CHANNEL|STATE)_/.test(m.evt)) void this.checkChannel();
+      if (/^SPEAKING_(START|STOP)$/.test(m.evt)) this.speaking(m.data?.user_id, m.evt === "SPEAKING_START");
     });
     this.poll = setInterval(() => void this.checkChannel(), CHANNEL_POLL_MS);
     try {
@@ -375,6 +378,7 @@ class Controller {
       if (here.has(userId)) continue;
       p.assignment.remove();
       this.people.delete(userId);
+      this.talking.delete(userId);
       changed = true;
     }
     for (const vs of states) changed = this.personUpdate(vs) || changed;
@@ -384,9 +388,13 @@ class Controller {
   /** Ask Discord to announce people joining, leaving and changing in a channel. */
   async watch(id) {
     const rpc = this.rpc, channel = this.channel;
-    for (const ev of ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE"]) {
+    const events = ["VOICE_STATE_CREATE", "VOICE_STATE_UPDATE", "VOICE_STATE_DELETE"];
+    // Who is speaking only shows as a lamp, which needs a MixerCraft that has them.
+    if (typeof this.mixercraft?.lamp === "function") events.push("SPEAKING_START", "SPEAKING_STOP");
+    for (const ev of events) {
       try {
-        const sub = await answered(rpc.subscribe(ev, { channel_id: id }, () => void this.checkChannel()));
+        const changed = ev.startsWith("VOICE_") ? () => void this.checkChannel() : () => {};
+        const sub = await answered(rpc.subscribe(ev, { channel_id: id }, changed));
         // You may have moved on, or disconnected, while waiting.
         if (this.channel !== channel) return stopListening(sub);
         this.subs.push(sub);
@@ -395,6 +403,13 @@ class Controller {
         console.warn("Discord won't announce", ev, err?.message ?? err);
       }
     }
+  }
+
+  /** Light or put out the lamp on someone's strip. */
+  speaking(id, on) {
+    if (on) this.talking.add(id);
+    else this.talking.delete(id);
+    if (this.people.has(id)) this.mixercraft?.lamp?.("user:" + id, on);
   }
 
   /** Add or update one person. Returns true when something visible changed. */
@@ -422,6 +437,7 @@ class Controller {
       if (typeof this.mixercraft?.stripStyle === "function") {
         this.mixercraft.stripStyle("user:" + id, { meter: false });
       }
+      this.mixercraft?.lamp?.("user:" + id, this.talking.has(id));
       // Older versions of MixerCraft, and MIDI Mixer, list everything together.
       if (typeof this.mixercraft?.group === "function") {
         this.mixercraft.group("user:" + id, ["People in voice"], name);
@@ -485,7 +501,8 @@ class Controller {
                   ui.slider("pv:" + id, "", clamp01(p.volume / 200), { percent: true }),
                 ]))
               : [ui.text("Nobody else is here.", { style: "muted" })])
-          : [ui.text("Join a voice channel and everyone in it gets a volume fader here, and on the Assign tab.", { style: "muted" })]));
+          : [ui.text("Join a voice channel and everyone in it gets a volume fader here, and on the Assign tab.", { style: "muted" })],
+        { id: "people" }));
     }
     this.screen.show(ui.column(children));
   }

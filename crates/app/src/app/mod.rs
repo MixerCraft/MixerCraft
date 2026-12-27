@@ -12,7 +12,7 @@ use crate::tray::Tray;
 use crate::{diag, profiles};
 use craft_settings::{Location, SaveStatus, SettingsStore};
 use eframe::egui::{self, Color32, Pos2, Rect, RichText, Stroke};
-use mixercraft_audio::{AudioBackend, DeviceInfo, Flow, MockBackend, SessionInfo};
+use mixercraft_audio::{AudioBackend, DeviceInfo, Flow, MockBackend, Peaks, SessionInfo};
 use mixercraft_core::action::{MuteHow, RecordFrom, RecordSettings, SoundSettings};
 use mixercraft_core::gesture::{Gesture, GestureEvent, Gestures};
 use mixercraft_core::midi::MidiKind;
@@ -314,9 +314,9 @@ pub struct MixerCraft {
     /// When the app last set a fader's volume; the real volume lags behind for a moment after.
     fader_set_at: Vec<Option<Instant>>,
     /// Left/right level of each channel, for the meters.
-    meters: Vec<[f32; 2]>,
+    meters: Vec<Peaks>,
     /// Latest level of each device.
-    device_peaks: std::collections::HashMap<String, [f32; 2]>,
+    device_peaks: std::collections::HashMap<String, Peaks>,
     /// When MIDI ports were last scanned.
     last_scan: Instant,
     /// A short message at the bottom of the window, and when it appeared.
@@ -827,7 +827,7 @@ impl MixerCraft {
     fn draw(&mut self, ui: &mut egui::Ui) {
         let pal = self.style.palette.clone();
         // Leaving the mixer (the mouse's back button, say) brings the whole window back.
-        if self.strips.on && self.page != Page::Mixer {
+        if self.strips.on && self.page != self.strips_page() {
             self.show_full_window(ui.ctx());
         }
         if self.strips.on {

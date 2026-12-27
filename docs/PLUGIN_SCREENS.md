@@ -36,7 +36,7 @@ Every element is `{ type, ... }`. The builders in `ui` make them; plain objects 
 | --- | --- | --- |
 | `ui.column(children)` | children, top to bottom | |
 | `ui.row(children, { wrap })` | children, side by side; `wrap: true` starts a new line when they don't fit | |
-| `ui.section(title, children)` | a titled group | |
+| `ui.section(title, children, { id, popOut })` | a titled group; with strips in it, it can [pop out](#pop-out-window) | |
 | `ui.text(text, { style, truncate, tooltip })` | text. `style`: `heading`, `muted`, `small`, `code`, `warn`, `good`, `bad` | |
 | `ui.separator()` | a line | |
 | `ui.toggle(id, label, value)` | a switch | `true` / `false` |
@@ -97,6 +97,37 @@ Call it when you create the channel. To change one strip on one of your pages on
 `ui.strip`: `ui.strip('mic', 'Microphone', { solo: false })`.
 
 `ui.strip` is missing from older versions of MixerCraft; check `typeof ui.strip === 'function'` and use a slider there.
+
+## Speaking or active lamp
+
+`lamp(channelId, on)` gives a channel's strip a small lamp under its name, lit while `on` is true. Use it where a
+level meter can't be had but you know when something is happening: a person speaking, a microphone picking up, a
+source that is live. The lamp shows on your own pages and in their pop-out window, not on the Mixer page.
+
+```js
+let lamp;
+try { ({ lamp } = require('mixercraft-plugin')); } catch { /* MIDI Mixer */ }
+
+if (typeof lamp === 'function') {      // older versions don't have it
+  lamp('user:42', false);              // the strip now has a lamp, unlit
+  lamp('user:42', true);               // lit: call again whenever it changes
+}
+```
+
+The strip has no lamp until the first call, so call it with `false` when you create the channel.
+
+## Pop-out window
+
+A section with channel strips in it has a **Strips only** button at its top right. It shrinks MixerCraft to just
+those strips, with a button back to the full window, one to wrap the strips onto rows, and a pin that keeps them on top, the same as the Mixer's. You
+need no code for it: the window follows your page, so strips you add or remove appear or go there too.
+
+```js
+ui.section('In the room', [ui.row(strips, { wrap: true })], { id: 'people' });
+```
+
+Give the section an `id` if its title changes or sections above it come and go, so that the window stays on the right
+one. Pass `popOut: false` to leave the button out. Strips that are in no section get one button for the whole page.
 
 ## Sub-menus
 

@@ -41,8 +41,8 @@ pub struct SessionInfo {
     pub muted: bool,
     /// Current peak, 0.0..=1.0 (the louder channel).
     pub peak: f32,
-    /// Current peak of the left and right channels (a mono source reports the same on both).
-    pub peaks: [f32; 2],
+    /// The same, as the level meters show it.
+    pub peaks: Peaks,
 }
 
 /// Playback or recording.
@@ -63,8 +63,49 @@ pub struct DeviceInfo {
     pub muted: bool,
 }
 
-/// What is going through a device right now: left and right peaks, 0.0..=1.0 each.
-pub type DevicePeaks = Vec<(String, [f32; 2])>;
+/// Current peaks, 0.0..=1.0, for drawing level meters.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Peaks {
+    /// Left and right. A mono source has its one level in both.
+    pub sides: [f32; 2],
+    /// There is only one channel, so one bar says it all.
+    pub mono: bool,
+}
+
+impl Peaks {
+    pub fn mono(level: f32) -> Self {
+        Self {
+            sides: [level; 2],
+            mono: true,
+        }
+    }
+
+    pub fn stereo(left: f32, right: f32) -> Self {
+        Self {
+            sides: [left, right],
+            mono: false,
+        }
+    }
+
+    /// The louder of the two sides.
+    pub fn loudest(self) -> f32 {
+        self.sides[0].max(self.sides[1])
+    }
+
+    /// Two sources heard as one: the louder of each side. Mono only if both are.
+    pub fn with(self, other: Self) -> Self {
+        Self {
+            sides: [
+                self.sides[0].max(other.sides[0]),
+                self.sides[1].max(other.sides[1]),
+            ],
+            mono: self.mono && other.mono,
+        }
+    }
+}
+
+/// What is going through each device right now.
+pub type DevicePeaks = Vec<(String, Peaks)>;
 
 /// What the app needs from an audio system.
 pub trait AudioBackend {

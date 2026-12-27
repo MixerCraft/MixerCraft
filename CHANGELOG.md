@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.9.1
+
+* **Avoid volume jumps** and **Wrap channels onto rows** are now buttons beside the profile name on the Mixer
+  page. Each button's picture shows the current setting.
+* **Strips only** has the wrap button too, and resizes the window to suit.
+* A mono source, such as a mono microphone or a plugin's level, has a single level meter in the middle of its strip.
+* Each person in your Discord voice channel has a small lamp on their strip that lights while they speak (Discord
+  1.2.2). Any plugin can use these lamps.
+* A group of strips on a plugin's page, such as the people in your Discord channel, can be popped out into a small
+  window with the **Strips only** button at its top right. It can be pinned on top, like the mixer's. This works for
+  every plugin with strips on its page.
+* Discord 1.2.2 no longer misses news from Discord when a lot arrives at once.
+* Symbols in plugin names that the fonts can't draw show as a look-alike, such as a middle dot, or are left out
+  instead of showing as empty boxes.
+
 ## 0.9.0
 
 * A size slider at the bottom right of the **Mixer** page makes the strips bigger or smaller, from 50 % to 200 %.

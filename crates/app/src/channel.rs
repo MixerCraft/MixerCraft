@@ -3,6 +3,7 @@
 
 use crate::style::Palette;
 use eframe::egui::{self, Color32, Pos2, Rect, Sense, Stroke, Vec2};
+use mixercraft_audio::Peaks;
 use mixercraft_core::profile::KnobRole;
 
 /// Width of the on-screen fader.
@@ -178,20 +179,21 @@ pub fn vertical_gradient(p: &egui::Painter, r: Rect, top: Color32, bottom: Color
     p.add(egui::Shape::mesh(mesh));
 }
 
-/// Two slim segmented level meters side by side (left and right channel), with a peak-hold marker
-/// on each. The bars rise at once and fall smoothly, so they stay readable between audio polls.
-pub fn stereo_meter(
-    ui: &mut egui::Ui,
-    id: egui::Id,
-    levels: [f32; 2],
-    active: bool,
-    pal: &Palette,
-) {
+/// Slim segmented level meters with a peak-hold marker on each: two side by side for left and
+/// right, or one in the middle for a mono source. Both take the same room. The bars rise at once and fall smoothly, so they stay readable between audio polls.
+pub fn level_meter(ui: &mut egui::Ui, id: egui::Id, peaks: Peaks, active: bool, pal: &Palette) {
     let (rect, resp) = ui.allocate_exact_size(Vec2::new(METER_W, FADER_H), Sense::hover());
     let dt = ui.input(|i| i.stable_dt).min(0.1);
     let bar_w = (METER_W - 2.0) / 2.0;
     let mut moving = false;
-    for (ch, level) in levels.into_iter().enumerate() {
+    let bars = if peaks.mono { 1 } else { 2 };
+    let first = rect.left()
+        + if peaks.mono {
+            (METER_W - bar_w) / 2.0
+        } else {
+            0.0
+        };
+    for (ch, level) in peaks.sides.into_iter().take(bars).enumerate() {
         let level = if active { level.clamp(0.0, 1.0) } else { 0.0 };
         // Smoothed level and peak hold, remembered between frames.
         let (mut shown, mut hold): (f32, f32) =
@@ -204,7 +206,7 @@ pub fn stereo_meter(
         hold = shown.max(hold - dt * 0.35);
         ui.data_mut(|d| d.insert_temp(id.with(ch), (shown, hold)));
         moving |= hold > 0.0;
-        let x0 = rect.left() + ch as f32 * (bar_w + 2.0);
+        let x0 = first + ch as f32 * (bar_w + 2.0);
         draw_bar(
             ui,
             Rect::from_min_size(Pos2::new(x0, rect.top()), Vec2::new(bar_w, rect.height())),
@@ -217,7 +219,52 @@ pub fn stereo_meter(
     if moving {
         ui.ctx().request_repaint();
     }
-    resp.on_hover_text("Level, left and right");
+    resp.on_hover_text(if peaks.mono {
+        "Level"
+    } else {
+        "Level, left and right"
+    });
+}
+
+/// The extra height a strip leaves above its fader for the lamp.
+pub const LAMP_ROOM: f32 = 14.0;
+
+/// A small lamp, like an LED on a mixing desk, above the fader in the gap under the name. `row` is
+/// where the fader was drawn, in a strip `width` wide whose fader and meter take `total` of it. The
+/// lamp takes no room of its own, so strips with and without one stay level.
+pub fn lamp(ui: &mut egui::Ui, row: Rect, width: f32, total: f32, lit: bool, pal: &Palette) {
+    let x = row.left() + (width - total) / 2.0 + FADER_W / 2.0;
+    let c = Pos2::new(x, row.top() - 11.0);
+    let p = ui.painter();
+    let glass = if lit {
+        // The glow around a lit bulb, fading outwards.
+        for (radius, strength) in [(9.0, 0.10), (7.5, 0.20), (6.2, 0.32)] {
+            p.circle_filled(c, radius, pal.good.gamma_multiply(strength));
+        }
+        pal.good
+    } else {
+        pal.good.lerp_to_gamma(Color32::from_gray(20), 0.78)
+    };
+    // The metal collar, the dome, and the light catching its top.
+    p.circle_filled(c, 5.2, Color32::from_gray(20));
+    p.circle_stroke(c, 5.2, Stroke::new(1.0, Color32::from_gray(120)));
+    p.circle_filled(c, 3.8, glass);
+    if lit {
+        p.circle_filled(c, 2.1, pal.good.lerp_to_gamma(Color32::WHITE, 0.55));
+    }
+    let shine = if lit { 230 } else { 80 };
+    p.circle_filled(
+        c + Vec2::new(-1.2, -1.4),
+        1.0,
+        Color32::from_white_alpha(shine),
+    );
+    let area = Rect::from_center_size(c, Vec2::splat(14.0));
+    ui.interact(area, ui.scope_id().with(("lamp", x as i32)), Sense::hover())
+        .on_hover_text(if lit {
+            "Speaking or active now"
+        } else {
+            "Quiet"
+        });
 }
 
 /// One vertical level bar with its peak-hold mark.

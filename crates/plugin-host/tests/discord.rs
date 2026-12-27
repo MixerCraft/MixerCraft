@@ -116,6 +116,11 @@ fn the_discord_plugin_controls_voice_settings_and_people() {
             .any(|e| matches!(e, PluginEvent::AssignmentUpdated { id, .. } if id == "user:1")),
         "no fader for yourself"
     );
+    // Alice's lamp is there from the start, and lights when Discord says she is speaking.
+    r.wait(
+        "Alice speaking",
+        |e| matches!(e, PluginEvent::StripLamp { id, on: true } if id == "user:2"),
+    );
     for id in [
         "toggleMute",
         "toggleDeafen",
@@ -224,4 +229,43 @@ fn the_discord_plugin_controls_voice_settings_and_people() {
     });
 
     r.p.stop(Duration::from_secs(5));
+}
+
+#[test]
+fn every_frame_from_discord_is_read_however_it_arrives() {
+    if std::process::Command::new("node")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        eprintln!("skipping: Node is not installed");
+        return;
+    }
+    let frames = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/Plugins/com.mixercraft.discord/lib/frames.js");
+    // Two frames in one piece, then a third cut into three, part way through a character.
+    let script = r#"
+        const { reader } = require(process.argv[1]);
+        const frame = (text) => {
+            const body = Buffer.from(JSON.stringify(text)), head = Buffer.alloc(8);
+            head.writeUInt32LE(1, 0);
+            head.writeUInt32LE(body.length, 4);
+            return Buffer.concat([head, body]);
+        };
+        const got = [];
+        const read = reader((_, message) => got.push(message));
+        read(Buffer.concat([frame("a"), frame("b")]));
+        const last = frame("é");
+        read(last.subarray(0, 5));
+        read(last.subarray(5, 10));
+        read(last.subarray(10));
+        process.stdout.write(got.join(","));
+    "#;
+    let out = std::process::Command::new("node")
+        .arg("-e")
+        .arg(script)
+        .arg(frames)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "a,b,é");
 }

@@ -20,7 +20,14 @@ const games = { id: "chan2", name: "\u{1F3AE} Games", voice_states: [
 ] };
 let selected = lobby;
 class Client {
-  constructor(o) { this.options = o; }
+  constructor(o) {
+    this.options = o;
+    const listeners = [];
+    this.transport = {
+      on: (_, fn) => listeners.push(fn),
+      say: (m) => listeners.forEach((fn) => fn(m)),
+    };
+  }
   async connect(id) { this.clientId = id; }
   async login(o) {
     this.application = { id: this.clientId };
@@ -31,6 +38,10 @@ class Client {
   async subscribe(ev, args, cb) {
     if (!cb) { cb = args; args = undefined; }
     subs.set(ev, cb);
+    // Alice says something as soon as someone is listening.
+    if (ev === "SPEAKING_START") {
+      setTimeout(() => this.transport.say({ cmd: "DISPATCH", evt: ev, data: { user_id: "2" } }), 50);
+    }
     // Like real Discord can, it never answers when told to stop for a channel you have left.
     return { unsubscribe: () => { subs.delete(ev); return new Promise(() => {}); } };
   }

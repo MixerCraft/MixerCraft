@@ -6,7 +6,7 @@
 //!
 //! Create the backend on the thread that will use it (see `ThreadedBackend`).
 
-use crate::{AudioBackend, AudioError, DeviceInfo, Flow, Result, SessionInfo};
+use crate::{AudioBackend, AudioError, DeviceInfo, Flow, Peaks, Result, SessionInfo};
 use core::ffi::c_void;
 use windows::Win32::Devices::FunctionDiscovery::PKEY_Device_FriendlyName;
 use windows::Win32::Foundation::{CloseHandle, S_OK};
@@ -27,22 +27,26 @@ use windows::Win32::System::Threading::{
 use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
 use windows::core::{GUID, HRESULT, IUnknown, IUnknown_Vtbl, Interface, PCWSTR, PWSTR};
 
-/// Left and right peaks of a meter. A mono source reports its one channel on both sides.
+/// The peaks of a meter: left and right, or the one level of a mono source.
 ///
 /// # Safety
 /// `meter` must be a live COM interface.
-unsafe fn channel_peaks(meter: &IAudioMeterInformation) -> [f32; 2] {
+unsafe fn channel_peaks(meter: &IAudioMeterInformation) -> Peaks {
     // SAFETY: the caller guarantees `meter` is live; the buffer outlives the call.
     unsafe {
         let n = meter.GetMeteringChannelCount().unwrap_or(0) as usize;
         if n >= 2 {
             let mut buf = vec![0.0_f32; n];
             if meter.GetChannelsPeakValues(&mut buf).is_ok() {
-                return [buf[0].clamp(0.0, 1.0), buf[1].clamp(0.0, 1.0)];
+                return Peaks::stereo(buf[0].clamp(0.0, 1.0), buf[1].clamp(0.0, 1.0));
             }
         }
         let p = meter.GetPeakValue().unwrap_or(0.0).clamp(0.0, 1.0);
-        [p, p]
+        if n == 1 {
+            Peaks::mono(p)
+        } else {
+            Peaks::stereo(p, p)
+        }
     }
 }
 
@@ -192,7 +196,7 @@ impl AudioBackend for Wasapi {
                 let peaks = control
                     .cast::<IAudioMeterInformation>()
                     .ok()
-                    .map_or([0.0; 2], |m| channel_peaks(&m));
+                    .map_or_else(Peaks::default, |m| channel_peaks(&m));
                 let display = control
                     .GetDisplayName()
                     .ok()
@@ -209,7 +213,7 @@ impl AudioBackend for Wasapi {
                     exe_path: exe_path(pid),
                     volume: volume.GetMasterVolume().unwrap_or(1.0),
                     muted: volume.GetMute().map(|b| b.as_bool()).unwrap_or(false),
-                    peak: peaks[0].max(peaks[1]),
+                    peak: peaks.loudest(),
                     peaks,
                 })
             }
@@ -220,7 +224,7 @@ impl AudioBackend for Wasapi {
             match merged.iter_mut().find(|m| m.id == s.id) {
                 Some(m) => {
                     m.peak = m.peak.max(s.peak);
-                    m.peaks = [m.peaks[0].max(s.peaks[0]), m.peaks[1].max(s.peaks[1])];
+                    m.peaks = m.peaks.with(s.peaks);
                     m.muted &= s.muted;
                 }
                 None => merged.push(s),

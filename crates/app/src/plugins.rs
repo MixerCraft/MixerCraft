@@ -3,6 +3,7 @@
 use crate::logger::Level;
 use crate::picker::{self, Place};
 use crate::plugin_log::{self, PluginLog};
+use crate::screen_ui::lookalikes;
 use mixercraft_core::profile::KnobRole;
 use mixercraft_plugin_host::manifest::SettingKind;
 use mixercraft_plugin_host::protocol::{StripButton, StripStyle};
@@ -28,6 +29,8 @@ pub struct PluginAssignment {
     pub name: String,
     pub volume: f32,
     pub meter: f32,
+    /// The strip's small lamp: `None` if it has none, else whether it is lit.
+    pub lamp: Option<bool>,
     pub muted: bool,
     pub assigned: bool,
     pub running: bool,
@@ -183,6 +186,7 @@ impl PluginEntry {
                 let channel = crate::screen_ui::StripChannel {
                     volume: a.volume,
                     meter: a.meter,
+                    lamp: a.lamp,
                     muted: a.muted,
                     style: self.strip_style(id),
                     knobs: [
@@ -309,6 +313,7 @@ impl PluginEntry {
                 }
                 PluginEvent::Ready => {}
                 PluginEvent::AssignmentUpdated { id, name } => {
+                    let name = name.map(|n| lookalikes(&n));
                     self.offered += 1;
                     let order = self.offered;
                     if let Some(n) = &name
@@ -330,6 +335,7 @@ impl PluginEntry {
                     }
                 }
                 PluginEvent::ButtonTypeUpdated { id, name } => {
+                    let name = name.map(|n| lookalikes(&n));
                     self.offered += 1;
                     let order = self.offered;
                     if let Some(n) = &name
@@ -420,6 +426,11 @@ impl PluginEntry {
                 }
                 PluginEvent::ScreenRemoved { id } => {
                     self.screens.remove(&id);
+                }
+                PluginEvent::StripLamp { id, on } => {
+                    if let Some(a) = self.assignments.get_mut(&id) {
+                        a.lamp = Some(on);
+                    }
                 }
                 PluginEvent::SettingsStatus { key, text } => {
                     if self.status_text.get(&key) != Some(&text) {

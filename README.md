@@ -35,7 +35,7 @@ the first run (**More info › Run anyway**).
 ## Features
 
 ### Mixer
-* One strip per channel with a fader, stereo level meter with peak hold, gain, mute, solo and lock.
+* One strip per channel with a fader, level meter (stereo or mono) with peak hold, gain, mute, solo and lock.
 * A closed app's channel keeps its settings, and applies them when the app comes back.
 * Light channels show brightness on the slider, **Temp**, **Hue** and **Sat** knobs, and an on/off bulb.
 * Give gain, temperature, hue or saturation a fader or knob of their own on a profile's **Groups** tab.

@@ -164,6 +164,11 @@ pub enum PluginEvent {
         id: String,
         ms: u32,
     },
+    /// MixerCraft extension: give the mixer strip of an assignment a small lamp, and light it or not.
+    StripLamp {
+        id: String,
+        on: bool,
+    },
     SettingsStatus {
         key: String,
         text: String,
@@ -301,6 +306,10 @@ pub fn parse_line(line: &str) -> Result<Incoming, ProtocolError> {
             style: args
                 .get(1)
                 .map_or_else(StripStyle::default, |o| StripStyle::default().with(o)),
+        },
+        "plugin-setStripLamp" => PluginEvent::StripLamp {
+            id: s(0).ok_or(ProtocolError::Shape)?,
+            on: args.get(1).and_then(Value::as_bool).unwrap_or(false),
         },
         "plugin-setButtonAmount" => {
             let id = s(0).ok_or(ProtocolError::Shape)?;

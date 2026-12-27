@@ -501,7 +501,7 @@ impl MixerCraft {
             let target = self.engine.target(g).clone();
             let gain = self.gain_of(g);
             // (volume, muted, running, left/right level) of each member that exists right now.
-            let live: Vec<(f32, bool, bool, [f32; 2])> = self
+            let live: Vec<(f32, bool, bool, Peaks)> = self
                 .leaves(&target)
                 .iter()
                 .filter_map(|l| match l {
@@ -515,13 +515,13 @@ impl MixerCraft {
                             d.volume,
                             d.muted,
                             d.is_default,
-                            self.device_peaks.get(&d.id).copied().unwrap_or([0.0; 2]),
+                            self.device_peaks.get(&d.id).copied().unwrap_or_default(),
                         )
                     }),
                     Target::Monitor(id) => self
                         .monitors
                         .get(id)
-                        .map(|m| (m.brightness, m.dimmed(), true, [0.0; 2])),
+                        .map(|m| (m.brightness, m.dimmed(), true, Peaks::default())),
                     Target::Plugin {
                         plugin_id,
                         assignment_id,
@@ -530,7 +530,8 @@ impl MixerCraft {
                         .iter()
                         .find(|p| p.id() == plugin_id)
                         .and_then(|p| p.assignments.get(assignment_id))
-                        .map(|a| (a.volume, a.muted, a.running, [a.meter; 2])),
+                        // A plugin reports one level, so it is a mono source.
+                        .map(|a| (a.volume, a.muted, a.running, Peaks::mono(a.meter))),
                     _ => None,
                 })
                 .collect();
@@ -565,9 +566,11 @@ impl MixerCraft {
                 self.note_channel(g, v, m);
             }
             let r = live.iter().any(|l| l.2);
-            let levels = live.iter().fold([0.0_f32; 2], |acc, l| {
-                [acc[0].max(l.3[0]), acc[1].max(l.3[1])]
-            });
+            let levels = live
+                .iter()
+                .map(|l| l.3)
+                .reduce(Peaks::with)
+                .unwrap_or_default();
             self.engine.set_state(g, v, m, r);
             // A light or a screen has no mute: its button shows that it is on.
             self.engine
@@ -577,11 +580,18 @@ impl MixerCraft {
                     self.engine.set_knob(g, role, value);
                 }
             }
-            self.engine.set_meter(g, levels[0].max(levels[1]));
+            self.engine.set_meter(g, levels.loudest());
             if self.meters.len() <= g {
-                self.meters.resize(g + 1, [0.0; 2]);
+                self.meters.resize(g + 1, Peaks::default());
             }
-            self.meters[g] = if m { [0.0; 2] } else { levels };
+            self.meters[g] = if m {
+                Peaks {
+                    sides: [0.0; 2],
+                    ..levels
+                }
+            } else {
+                levels
+            };
             self.engine.set_active(g, active);
             // A closed app's channel still shows its volume and mute on the controller.
             self.engine.set_held(g, held_settings);

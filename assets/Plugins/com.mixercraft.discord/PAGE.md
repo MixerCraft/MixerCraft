@@ -38,6 +38,10 @@ sent anywhere except to Discord.
 Person faders appear when you join a voice channel and disappear when you leave, so they show up in the **Assign**
 list only while you are in a call. Up to 15 people are listed.
 
+On the **Discord** tab, each person's strip has a small lamp under their name that lights while they speak. Press
+**Strips only** at the top right of the group to shrink MixerCraft to just the people in your channel; the other buttons wrap
+them onto rows and keep that window on top.
+
 ## Buttons
 
 - Toggle mute

@@ -406,31 +406,21 @@ impl MixerCraft {
             ui.add_space(4.0);
             ui.label(RichText::new(&self.engine.profile().name).color(pal.muted));
             ui.add_space(10.0);
-            let mut pickup = self.engine.pickup;
-            if ui
-                .checkbox(&mut pickup, "Avoid volume jumps")
-                .on_hover_text(
-                    "A fader does nothing until you move it to where the volume already is",
-                )
-                .changed()
-            {
-                self.engine.pickup = pickup;
-                self.store.update(|p| p.general.pickup = pickup);
+            let pickup = self.engine.pickup;
+            if crate::widgets::jumps_button(ui, &pal, pickup) {
+                self.engine.pickup = !pickup;
+                self.store.update(|p| p.general.pickup = !pickup);
             }
-            let mut wrap = self.store.get().general.wrap_mixer;
-            if ui
-                .checkbox(&mut wrap, "Wrap channels onto rows")
-                .on_hover_text("Off: one row that scrolls left and right")
-                .changed()
-            {
-                self.store.update(|p| p.general.wrap_mixer = wrap);
+            let wrap = self.store.get().general.wrap_mixer;
+            if crate::widgets::wrap_button(ui, &pal, wrap) {
+                self.set_wrap(!wrap);
             }
             if !self.profiles.is_empty() && !self.engine.profile().groups.is_empty() {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    strips_only = super::strips_view::view_button(
+                    strips_only = crate::widgets::view_button(
                         ui,
                         &self.style.palette,
-                        super::strips_view::ViewIcon::Strips,
+                        crate::widgets::ViewIcon::Strips,
                         "Strips only: shrink the window to just the channels, for a corner of the screen or a touch screen",
                     );
                 });
@@ -558,7 +548,7 @@ impl MixerCraft {
         use crate::channel;
         let pal = self.style.palette.clone();
         let (volume, muted, _running, _peak) = self.engine.view(g);
-        let levels = self.meters.get(g).copied().unwrap_or([0.0; 2]);
+        let levels = self.meters.get(g).copied().unwrap_or_default();
         let target = self.engine.target(g).clone();
         let assigned = target != Target::Unassigned;
         let locked = self.is_locked(g);
@@ -696,7 +686,7 @@ impl MixerCraft {
                             });
                         }
                         if meter {
-                            channel::stereo_meter(
+                            channel::level_meter(
                                 ui,
                                 ui.make_persistent_id(("meter", g)),
                                 levels,

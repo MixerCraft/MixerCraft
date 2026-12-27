@@ -4,6 +4,12 @@ const RPC = require("discord-rpc");
 const mm = require("midi-mixer-plugin");
 const { config, AUTH_TOKEN } = require("./config");
 const { Controller } = require("./controller");
+const { mend } = require("./frames");
+
+// Before anything connects. (The pretend Discord used in tests has no transport to mend.)
+let transport = null;
+try { transport = require("discord-rpc/src/transports/ipc"); } catch { /* nothing to mend */ }
+if (transport) mend(transport);
 
 // Inside MixerCraft the plugin also gets a screen of its own; MIDI Mixer has no such thing.
 let mixercraft = null;

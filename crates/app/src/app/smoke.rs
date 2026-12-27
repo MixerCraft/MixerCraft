@@ -560,7 +560,7 @@ fn gain_and_fader_are_independent_and_devices_have_meters() {
         for _ in 0..30 {
             app.last_audio = Instant::now() - Duration::from_secs(1);
             frames(&mut app, &ctx, 1);
-            seen |= app.meters[1][0] > 0.0 && app.meters[1][1] > 0.0;
+            seen |= app.meters[1].sides.iter().all(|l| *l > 0.0);
         }
         assert!(seen, "no level for {:?}", app.engine.target(1));
     }
@@ -2541,5 +2541,124 @@ fn every_plugin_has_a_log_of_its_own_that_starts_at_information() {
     app.apply_plugin_log(0);
     app.plugins[0].record(crate::logger::Level::Error, "not kept");
     assert!(!app.plugins[0].log.text().contains("not kept"));
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn a_mono_source_has_one_meter_and_a_mix_has_two() {
+    use mixercraft_audio::Peaks;
+    let mono = Peaks::mono(0.5);
+    assert!(mono.with(Peaks::mono(0.8)).mono);
+    assert_eq!(mono.with(Peaks::mono(0.8)).loudest(), 0.8);
+    assert!(!mono.with(Peaks::stereo(0.1, 0.9)).mono);
+    assert!(
+        !Peaks::default().mono,
+        "a channel with nothing on it keeps both"
+    );
+}
+
+#[test]
+fn a_plugins_strips_pop_out_into_their_own_window() {
+    let (mut app, root) = app("plugin-popout");
+    let dir = app.paths.plugins.join("com.example.voice");
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("plugin.json"),
+        r#"{"id":"com.example.voice","name":"Voice","version":"1.0.0","author":"me","main":"index.js"}"#,
+    )
+    .unwrap();
+    std::fs::write(dir.join("index.js"), "").unwrap();
+    app.reload_plugins();
+    let people = |n: usize| {
+        let strips: Vec<_> = (0..n)
+            .map(
+                |i| serde_json::json!({"type":"strip","channel":format!("user:{i}"),"label":"Ann"}),
+            )
+            .collect();
+        serde_json::json!({"type":"column","children":[
+            {"type":"section","id":"people","title":"In the room",
+             "children":[{"type":"row","children":strips}]}]})
+    };
+    let voice = app.plugin_mut("com.example.voice").unwrap();
+    for i in 0..5 {
+        let a = voice.assignments.entry(format!("user:{i}")).or_default();
+        a.lamp = Some(i == 0);
+    }
+    voice.screens.insert(
+        "main".into(),
+        crate::screen_ui::ScreenState::new("Voice".into(), people(2)),
+    );
+    let ctx = egui::Context::default();
+    let full = egui::vec2(1100.0, 700.0);
+    follow(&mut app, &ctx, full);
+    let which = strips_view::PluginStrips {
+        plugin: "com.example.voice".into(),
+        screen: "main".into(),
+        group: "people".into(),
+    };
+    app.show_plugin_strips(&ctx, which);
+    let two = follow(&mut app, &ctx, full);
+    assert!(app.strips.on && app.page == Page::Plugins);
+    let (content, space) = app.strips.drawn;
+    assert!(
+        content <= space + 0.5,
+        "nothing to scroll: {content} in {space}"
+    );
+
+    // Three more people arrive: the window widens to hold them.
+    app.plugin_mut("com.example.voice")
+        .unwrap()
+        .screens
+        .get_mut("main")
+        .unwrap()
+        .replace("Voice".into(), people(5));
+    let five = follow(&mut app, &ctx, two);
+    assert!(five.x > two.x + 200.0, "{two:?} then {five:?}");
+
+    // Wrapping stacks them in a narrower, taller window, and back again.
+    app.set_wrap(true);
+    let stacked = follow(&mut app, &ctx, five);
+    assert!(
+        stacked.x < five.x && stacked.y > five.y,
+        "{five:?} then {stacked:?}"
+    );
+    let (content, space) = app.strips.drawn;
+    assert!(content <= space + 0.5, "all rows fit: {content} in {space}");
+    app.set_wrap(false);
+    let five = follow(&mut app, &ctx, stacked);
+    assert!(five.x > stacked.x && five.y < stacked.y);
+
+    // Ctrl and the mouse wheel over the strips makes them bigger.
+    let before = app.mixer_scale();
+    for _ in 0..3 {
+        let mut out = frame_with(&mut app, &ctx, |input| {
+            input
+                .events
+                .push(egui::Event::PointerMoved(egui::pos2(100.0, 200.0)));
+            input.events.push(egui::Event::MouseWheel {
+                unit: egui::MouseWheelUnit::Line,
+                delta: egui::vec2(0.0, 1.0),
+                phase: egui::TouchPhase::Move,
+                modifiers: egui::Modifiers::COMMAND,
+                source: egui::MouseWheelSource::Wheel,
+            });
+        });
+        out.textures_delta.clear();
+    }
+    assert!(
+        app.mixer_scale() > before,
+        "{before} then {}",
+        app.mixer_scale()
+    );
+    app.set_mixer_zoom(100.0);
+    follow(&mut app, &ctx, five);
+
+    // The mixer's strips are sized for themselves, not for the plugin's.
+    app.show_full_window(&ctx);
+    app.page = Page::Mixer;
+    follow(&mut app, &ctx, full);
+    app.show_strips_only(&ctx);
+    let mixer = follow(&mut app, &ctx, full);
+    assert!(app.strips.plugin.is_none() && mixer.x > five.x);
     let _ = std::fs::remove_dir_all(root);
 }
