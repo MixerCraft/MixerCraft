@@ -188,3 +188,49 @@ fn browser_plugins_are_refused_cleanly() {
         .unwrap();
     assert!(err.to_string().contains("browser-hosted"));
 }
+
+#[test]
+fn each_kind_of_console_line_has_its_own_level() {
+    if !node_available() {
+        return;
+    }
+    let dir = std::env::temp_dir().join(format!("mc-levels-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(
+        dir.join("plugin.json"),
+        r#"{"id":"test.levels","name":"Levels","version":"1.0.0","type":"node","main":"index.js","author":"t"}"#,
+    )
+    .unwrap();
+    std::fs::write(
+        dir.join("index.js"),
+        "console.log('a'); console.warn('b %d', 2); console.debug('c'); console.error('d');\n",
+    )
+    .unwrap();
+    let plugin = InstalledPlugin::load(&dir).unwrap();
+    let p = PluginProcess::spawn(Path::new("node"), &plugin, BTreeMap::new(), &dir).unwrap();
+    let lines = |events: &[PluginEvent]| -> Vec<(String, String)> {
+        let mut found: Vec<_> = events
+            .iter()
+            .filter_map(|e| match e {
+                PluginEvent::Log { level, message } => Some((message.clone(), level.clone())),
+                _ => None,
+            })
+            .collect();
+        // Errors arrive by another road, so only the pairing matters, not the order.
+        found.sort();
+        found
+    };
+    let events = collect(&p, |events| lines(events).len() >= 4);
+    let want = [
+        ("a", "log"),
+        ("b 2", "warn"),
+        ("c", "debug"),
+        ("d", "error"),
+    ];
+    assert_eq!(
+        lines(&events),
+        want.map(|(m, l)| (m.to_string(), l.to_string()))
+    );
+    drop(p);
+    let _ = std::fs::remove_dir_all(dir);
+}

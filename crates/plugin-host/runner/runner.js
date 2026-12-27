@@ -35,6 +35,13 @@ const asLog = (level) => (chunk, enc, cb) => {
 process.stdout.write = asLog('log');
 process.stderr.write = asLog('error');
 
+// Node sends warnings to stderr and debug lines to stdout, which would log them as errors and as
+// ordinary information. Give each its own level.
+const util = require('util');
+const logAs = (level) => (...args) => { send(['plugin-log', null, [level, util.format(...args)]]); };
+console.warn = logAs('warn');
+console.debug = logAs('debug');
+
 process.on('uncaughtException', (err) => {
   send(['plugin-log', null, ['error', String((err && err.stack) || err)]]);
   process.exit(1);

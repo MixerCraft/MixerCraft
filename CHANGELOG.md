@@ -13,6 +13,8 @@
   **Copy all**, **Open log** and **Show in folder** make it easy to pass on, and passwords are blanked out. Each log is
   also kept in the **Logs** folder.
 * Discord 1.2.1 says in plain words why it couldn't connect.
+* A plugin's warnings are logged as warnings rather than errors. OBS Studio 1.0.2, Key Lights 1.2.2 and Philips Hue 1.1.2 log their problems as
+  warnings.
 * The controller's rings, motor faders and mute lights show a closed app's volume and mute, and follow any change you
   make while it is closed. **Set volume** and **Mute** button steps work on a closed app's channel too.
 
