@@ -78,6 +78,7 @@ class Controller {
     this.poll = null;
     this.asking = null; // the channel check under way, if any
     this.askAgain = false;
+    this.muting = Promise.resolve(); // mute requests, waiting their turn
   }
 
   setStatus(text) {
@@ -443,8 +444,9 @@ class Controller {
     if (!id || id === this.me) return false;
     const name = vs.nick || vs.user.global_name || vs.user.username || id;
     const volume = vs.volume ?? 100;
-    const mute = Boolean(vs.mute);
     let p = this.people.get(id);
+    // While your own mute or unmute is on its way, what Discord last reported is out of date.
+    const mute = p?.pending ? p.mute : Boolean(vs.mute);
     const added = !p;
     if (added) {
       if (this.people.size >= MAX_PEOPLE) return false;
@@ -475,9 +477,36 @@ class Controller {
     return true;
   }
 
-  async togglePersonMute(id) {
+  /**
+   * Mute or unmute one person for you. Solo presses this for everyone at once, and Discord loses
+   * requests that arrive together, so they are sent one at a time. The strip changes at once, so a
+   * second press is the opposite of the first even before Discord has answered.
+   */
+  togglePersonMute(id) {
     const p = this.people.get(id);
-    if (p) await this.rpc.setUserVoiceSettings(id, { mute: !p.mute });
+    if (!p) return Promise.resolve();
+    const rpc = this.rpc;
+    const mute = !p.mute;
+    const show = (value) => {
+      p.mute = value;
+      p.assignment.muted = value;
+      this.draw();
+    };
+    p.pending = (p.pending ?? 0) + 1;
+    show(mute);
+    const sent = this.muting.then(async () => {
+      if (this.rpc !== rpc) return; // disconnected while waiting
+      try {
+        await answered(rpc.setUserVoiceSettings(id, { mute }));
+      } catch (err) {
+        if (p.pending === 1) show(!mute);
+        throw err;
+      } finally {
+        p.pending -= 1;
+      }
+    });
+    this.muting = sent.catch(() => {}); // one failure must not stop the rest
+    return sent;
   }
 
   // ---- the plugin's own screen (MixerCraft only) --------------------------------------------

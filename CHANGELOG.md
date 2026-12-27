@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.9.5
+
+* Discord plugin 1.2.4: **Solo** on a person mutes everyone else in the voice channel, not just one of them.
+
 ## 0.9.4
 
 * Discord plugin 1.2.3: if Discord says you are in no voice channel, the channel you last joined is asked for

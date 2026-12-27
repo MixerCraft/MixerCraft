@@ -306,3 +306,51 @@ fn a_chosen_channel_is_used_when_discord_says_there_is_none() {
         .unwrap();
     assert_eq!(String::from_utf8_lossy(&out.stdout), "none,9,none");
 }
+
+#[test]
+fn muting_everyone_at_once_reaches_discord_one_at_a_time() {
+    if std::process::Command::new("node")
+        .arg("--version")
+        .output()
+        .is_err()
+    {
+        eprintln!("skipping: Node is not installed");
+        return;
+    }
+    let controller = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../assets/Plugins/com.mixercraft.discord/lib/controller.js");
+    // A Discord that loses any request arriving while it is busy, and refuses one person. All are
+    // pressed together, as Solo does: every other one must arrive, and the refused one goes back.
+    let script = r#"
+        const { Controller } = require(process.argv[1]);
+        const got = [];
+        let busy = false;
+        const rpc = { setUserVoiceSettings: (id, { mute }) => new Promise((done, fail) => {
+            if (busy) return done();
+            busy = true;
+            setTimeout(() => {
+                busy = false;
+                if (id === "b") return fail(new Error("no"));
+                got.push(id + "=" + mute);
+                done();
+            }, 5);
+        }) };
+        const people = new Map(["a", "b", "c"].map((id) => [id, { mute: false, assignment: {} }]));
+        const self = { rpc, people, muting: Promise.resolve(), draw() {} };
+        const press = (id) => Controller.prototype.togglePersonMute.call(self, id);
+        const all = ["a", "b", "c"].map((id) => press(id).catch(() => {}));
+        const atOnce = people.get("c").assignment.muted;
+        Promise.all(all).then(() => process.stdout.write(
+            [atOnce, got.join(" "), people.get("b").assignment.muted].join(",")));
+    "#;
+    let out = std::process::Command::new("node")
+        .arg("-e")
+        .arg(script)
+        .arg(controller)
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&out.stdout),
+        "true,a=true c=true,false"
+    );
+}
