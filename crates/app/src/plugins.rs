@@ -40,6 +40,43 @@ pub struct PluginAssignment {
     last_sent: Option<Instant>,
     /// The newest fader position still waiting for the throttle to allow it.
     unsent: Option<f32>,
+    /// When the user last moved it, until it has settled.
+    moved: Option<Instant>,
+    /// What the plugin reported meanwhile.
+    reported: Option<f32>,
+}
+
+/// How long after the user's last move a plugin's own reports of a level wait. A plugin answers
+/// late, and often rounded, which would drag a fader or knob backwards while it is being turned.
+const SETTLE: Duration = Duration::from_secs(1);
+
+impl PluginAssignment {
+    /// The user put it at `value`.
+    fn user_moved(&mut self, value: f32) {
+        self.volume = value;
+        self.unsent = Some(value);
+        self.moved = Some(Instant::now());
+        self.reported = None;
+    }
+
+    /// The plugin says it is at `value`.
+    fn plugin_reported(&mut self, value: f32) {
+        if self.moved.is_some() {
+            self.reported = Some(value);
+        } else {
+            self.volume = value;
+        }
+    }
+
+    /// Once the user has left it alone, take the plugin's word again.
+    fn settle(&mut self, now: Instant) {
+        if self.moved.is_some_and(|t| now.duration_since(t) >= SETTLE) {
+            self.moved = None;
+            if let Some(value) = self.reported.take() {
+                self.volume = value;
+            }
+        }
+    }
 }
 
 /// Something a plugin offers to put on a button.
@@ -298,6 +335,10 @@ impl PluginEntry {
     /// Drain plugin events into state. Returns notification texts to show the user.
     pub fn poll(&mut self) -> Vec<String> {
         self.send_waiting();
+        let now = Instant::now();
+        for a in self.assignments.values_mut() {
+            a.settle(now);
+        }
         let Some(p) = self.process.as_mut() else {
             return Vec::new();
         };
@@ -402,7 +443,7 @@ impl PluginEntry {
                     }
                     if let Some(a) = self.assignments.get_mut(&id) {
                         match indicator {
-                            IndicatorKind::Volume => a.volume = level,
+                            IndicatorKind::Volume => a.plugin_reported(level),
                             IndicatorKind::Meter => a.meter = level,
                         }
                     }
@@ -492,8 +533,7 @@ impl PluginEntry {
         let Some(a) = self.assignments.get_mut(assignment_id) else {
             return;
         };
-        a.volume = volume;
-        a.unsent = Some(volume);
+        a.user_moved(volume);
         self.send_waiting();
     }
 
@@ -587,4 +627,25 @@ fn typed_values(
             Some((k.clone(), value))
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_plugins_late_answers_do_not_drag_a_control_back() {
+        let mut a = PluginAssignment::default();
+        a.user_moved(0.50);
+        a.user_moved(0.52);
+        a.plugin_reported(0.50); // the answer to the first move, arriving late
+        assert_eq!(a.volume, 0.52);
+        a.plugin_reported(0.53); // the second, rounded by the device
+        a.settle(Instant::now());
+        assert_eq!(a.volume, 0.52, "still being turned");
+        a.settle(Instant::now() + SETTLE);
+        assert_eq!(a.volume, 0.53, "then the plugin has the last word");
+        a.plugin_reported(0.10);
+        assert_eq!(a.volume, 0.10);
+    }
 }

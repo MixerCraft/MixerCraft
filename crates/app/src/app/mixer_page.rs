@@ -515,6 +515,7 @@ impl MixerCraft {
                 default: Some(1.0),
                 tint: pal.accent,
                 hover: "Gain: how loud this channel is with its fader at the top. Drag, scroll, or double-click to reset",
+                reading: None,
             };
             if let Some(v) = channel::knob(ui, ui.make_persistent_id(("gain", g)), gain, look, &pal)
             {

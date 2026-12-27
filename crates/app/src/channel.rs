@@ -340,6 +340,9 @@ pub struct Knob<'a> {
     /// Colour of the arc.
     pub tint: Color32,
     pub hover: &'a str,
+    /// For a knob with no number beside it: puts its value into words. Such a knob keeps those
+    /// words up while it is turned (in place of `hover`), and turns in finer steps.
+    pub reading: Option<&'a dyn Fn(f32) -> String>,
 }
 
 /// A small rotary knob (drag up/down, scroll). Returns the new value 0..=1.
@@ -356,20 +359,25 @@ pub fn knob(
         default,
         tint,
         hover,
+        reading,
     } = look;
+    let fine = reading.is_some();
     let (rect, _) = ui.allocate_exact_size(Vec2::splat(size), Sense::hover());
     let resp = ui.interact(rect, id, Sense::click_and_drag());
     let mut out = None;
     if resp.dragged() {
         let dy = -resp.drag_delta().y;
-        out = Some((value + dy / 120.0).clamp(min, 1.0));
+        // How far the pointer travels from one end of the knob to the other.
+        let travel = if fine { 200.0 } else { 120.0 };
+        out = Some((value + dy / travel).clamp(min, 1.0));
     }
     if resp.double_clicked() {
         out = default;
     }
     let turned = wheel(ui, &resp);
     if turned != 0.0 {
-        out = Some((value + turned).clamp(min, 1.0));
+        let step = if fine { turned / 2.0 } else { turned };
+        out = Some((value + step).clamp(min, 1.0));
     }
     let shown = out.unwrap_or(value);
     let c = rect.center();
@@ -411,7 +419,14 @@ pub fn knob(
         [c + dir * (r * 0.14), c + dir * (r - size * 0.15)],
         Stroke::new(2.0, pal.text),
     );
-    resp.on_hover_text(hover);
+    match reading {
+        // Shown at once, and kept up through scrolling and dragging, which would hide a plain tooltip.
+        Some(words) if resp.hovered() || resp.dragged() => resp.show_tooltip_text(words(shown)),
+        Some(_) => {}
+        None => {
+            resp.on_hover_text(hover);
+        }
+    }
     out
 }
 
@@ -437,31 +452,33 @@ pub fn light_knobs(
                 ui.allocate_ui(egui::vec2(CELL, 44.0), |ui| {
                     ui.vertical_centered(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
-                        let (short, tint, hover) = match role {
+                        let (short, tint) = match role {
                             // Warm at the bottom of its travel, cool at the top.
                             KnobRole::Temperature => (
                                 "Temp",
                                 Color32::from_rgb(255, 160, 60)
                                     .lerp_to_gamma(Color32::from_rgb(150, 205, 255), value),
-                                format!("Temperature: {:.0}% (warm to cool)", value * 100.0),
                             ),
                             KnobRole::Hue => (
                                 "Hue",
                                 egui::ecolor::Hsva::new(value.min(0.999), 0.85, 1.0, 1.0).into(),
-                                format!("Hue: {:.0}°", value * 360.0),
                             ),
-                            _ => (
-                                "Sat",
-                                pal.accent,
-                                format!("Saturation: {:.0}%", value * 100.0),
-                            ),
+                            _ => ("Sat", pal.accent),
+                        };
+                        let reading = |v: f32| match role {
+                            KnobRole::Temperature => {
+                                format!("Temperature: {:.0}% (warm to cool)", v * 100.0)
+                            }
+                            KnobRole::Hue => format!("Hue: {:.0}°", v * 360.0),
+                            _ => format!("Saturation: {:.0}%", v * 100.0),
                         };
                         let look = Knob {
                             size: SIZE,
                             min: 0.0,
                             default: None,
                             tint,
-                            hover: &hover,
+                            hover: "",
+                            reading: Some(&reading),
                         };
                         if let Some(v) = knob(ui, id.with(short), value, look, pal) {
                             turned = Some((role, v));

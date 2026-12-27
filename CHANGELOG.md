@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.3
+
+* A light's **Temp**, **Hue** and **Sat** knobs turn in finer steps, and show their value the whole time you scroll or
+  drag them.
+* Faders and knobs that belong to a plugin no longer jump back while you turn them.
+
 ## 0.9.2
 
 * The mouse wheel moves a fader when the pointer is directly over it, as it does a knob. This works on the mixer, on

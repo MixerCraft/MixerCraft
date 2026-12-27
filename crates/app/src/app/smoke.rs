@@ -2710,6 +2710,7 @@ fn the_wheel_moves_the_control_under_the_pointer_and_nothing_else() {
                                 default: None,
                                 tint: pal.accent,
                                 hover: "",
+                                reading: None,
                             };
                             places[1] =
                                 on_screen(ui.next_widget_position() + egui::vec2(17.0, 17.0));
@@ -2761,4 +2762,82 @@ fn the_wheel_moves_the_control_under_the_pointer_and_nothing_else() {
         assert!(now.2 > 0.0, "the page scrolls, at {scale}");
         assert_eq!((now.0, now.1), (fader_was, knob_was));
     }
+}
+
+#[test]
+fn a_small_knobs_reading_stays_up_while_it_is_turned() {
+    let ctx = egui::Context::default();
+    let pal = crate::style::Palette::fallback();
+    let mut value = 0.5_f32;
+    let mut at = egui::Pos2::ZERO;
+    // One frame of a lone knob; returns whether its reading is on screen.
+    let mut frame = |events: Vec<egui::Event>, at: &mut egui::Pos2| {
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(400.0, 300.0),
+            )),
+            events,
+            ..Default::default()
+        };
+        let mut out = ctx.run_ui(input, |ui| {
+            ui.add_space(100.0);
+            *at = ui.next_widget_position() + egui::vec2(15.0, 15.0);
+            let reading = |v: f32| format!("Reading {:.0}", v * 100.0);
+            let look = crate::channel::Knob {
+                size: 30.0,
+                min: 0.0,
+                default: None,
+                tint: pal.accent,
+                hover: "",
+                reading: Some(&reading),
+            };
+            let id = ui.make_persistent_id("small knob");
+            if let Some(v) = crate::channel::knob(ui, id, value, look, &pal) {
+                value = v;
+            }
+        });
+        out.textures_delta.clear();
+        let words = format!("Reading {:.0}", value * 100.0);
+        out.shapes.iter().any(|s| match &s.shape {
+            egui::Shape::Text(t) => t.galley.text() == words,
+            _ => false,
+        })
+    };
+    frame(vec![], &mut at);
+    let button = |pos, pressed| egui::Event::PointerButton {
+        pos,
+        button: egui::PointerButton::Primary,
+        pressed,
+        modifiers: Default::default(),
+    };
+    let start = at;
+    frame(vec![egui::Event::PointerMoved(start)], &mut at);
+    frame(vec![button(start, true)], &mut at);
+    // Dragged well away from the knob, the reading follows along.
+    let mut shown = false;
+    for step in 1..=6 {
+        let to = start - egui::vec2(0.0, 12.0 * step as f32);
+        shown = frame(vec![egui::Event::PointerMoved(to)], &mut at);
+    }
+    assert!(shown, "the reading is up during a drag");
+    frame(vec![button(start - egui::vec2(0.0, 72.0), false)], &mut at);
+    // And while the wheel turns it.
+    let wheel = egui::Event::MouseWheel {
+        unit: egui::MouseWheelUnit::Line,
+        delta: egui::vec2(0.0, -1.0),
+        phase: egui::TouchPhase::Move,
+        modifiers: Default::default(),
+        source: egui::MouseWheelSource::Wheel,
+    };
+    frame(vec![egui::Event::PointerMoved(start)], &mut at);
+    frame(vec![wheel], &mut at);
+    for _ in 0..5 {
+        shown = frame(vec![], &mut at);
+    }
+    assert!(shown, "the reading is up while scrolling");
+    assert!(
+        value > 0.5,
+        "dragged up, then nudged down a little: {value}"
+    );
 }
