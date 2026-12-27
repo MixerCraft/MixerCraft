@@ -22,6 +22,16 @@ fn track_y(rect: Rect, value: f32) -> f32 {
     bottom + (top - bottom) * value.clamp(0.0, 1.0)
 }
 
+/// How far the mouse wheel moved a fader or knob this frame, as a part of its whole travel.
+/// Only the control directly under the pointer hears it, and it takes the scroll for itself, so the
+/// page behind stays where it is. (Ctrl and the wheel still resizes the strips.)
+fn wheel(ui: &egui::Ui, resp: &egui::Response) -> f32 {
+    if !resp.hovered() {
+        return 0.0;
+    }
+    ui.input_mut(|i| std::mem::take(&mut i.smooth_scroll_delta.y)) / 1200.0
+}
+
 /// A vertical fader with a scale, a readout at the thumb, and (when known) a marker where the
 /// physical fader on the controller is. Returns the new value if the user dragged or clicked.
 pub fn fader(
@@ -51,6 +61,12 @@ pub fn fader(
         let bottom = rect.bottom() - THUMB_H / 2.0;
         let v = ((bottom - p.y) / (bottom - top)).clamp(0.0, 1.0);
         out = Some(v);
+    }
+    if enabled && out.is_none() {
+        let turned = wheel(ui, &resp);
+        if turned != 0.0 {
+            out = Some((value + turned).clamp(0.0, 1.0));
+        }
     }
     let shown = out.unwrap_or(value);
     let p = ui.painter();
@@ -351,12 +367,9 @@ pub fn knob(
     if resp.double_clicked() {
         out = default;
     }
-    // Scroll wheel while hovering.
-    if resp.hovered() {
-        let s = ui.input(|i| i.smooth_scroll_delta.y);
-        if s != 0.0 {
-            out = Some((value + s / 1200.0).clamp(min, 1.0));
-        }
+    let turned = wheel(ui, &resp);
+    if turned != 0.0 {
+        out = Some((value + turned).clamp(min, 1.0));
     }
     let shown = out.unwrap_or(value);
     let c = rect.center();

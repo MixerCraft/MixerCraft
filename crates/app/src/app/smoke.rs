@@ -2662,3 +2662,103 @@ fn a_plugins_strips_pop_out_into_their_own_window() {
     assert!(app.strips.plugin.is_none() && mixer.x > five.x);
     let _ = std::fs::remove_dir_all(root);
 }
+
+#[test]
+fn the_wheel_moves_the_control_under_the_pointer_and_nothing_else() {
+    // At the usual size and drawn bigger, as the strips are when zoomed.
+    for scale in [1.0, 1.6] {
+        let ctx = egui::Context::default();
+        let pal = crate::style::Palette::fallback();
+        let (mut fader, mut knob, mut scrolled) = (0.5_f32, 0.5_f32, 0.0_f32);
+        let mut places = [egui::Pos2::ZERO; 2];
+        // Draw a fader and a knob on a page tall enough to scroll, then turn the wheel at `at`.
+        let mut frame = |at: Option<egui::Pos2>, places: &mut [egui::Pos2; 2]| {
+            let mut input = egui::RawInput {
+                screen_rect: Some(egui::Rect::from_min_size(
+                    egui::Pos2::ZERO,
+                    egui::vec2(600.0, 500.0),
+                )),
+                ..Default::default()
+            };
+            if let Some(at) = at {
+                input.events.push(egui::Event::PointerMoved(at));
+                input.events.push(egui::Event::MouseWheel {
+                    unit: egui::MouseWheelUnit::Line,
+                    delta: egui::vec2(0.0, -1.0),
+                    phase: egui::TouchPhase::Move,
+                    modifiers: Default::default(),
+                    source: egui::MouseWheelSource::Wheel,
+                });
+            }
+            let mut out = ctx.run_ui(input, |ui| {
+                let page = egui::ScrollArea::vertical().auto_shrink([false, false]);
+                let shown = page.show(ui, |ui| {
+                    zoom::scaled(ui, "wheel_test", scale, |ui| {
+                        let origin = ui.next_widget_position();
+                        let on_screen = |p: egui::Pos2| origin + (p - origin) * scale;
+                        ui.horizontal(|ui| {
+                            let id = ui.make_persistent_id("fader");
+                            places[0] =
+                                on_screen(ui.next_widget_position() + egui::vec2(10.0, 60.0));
+                            if let Some(v) = crate::channel::fader(ui, id, fader, true, None, &pal)
+                            {
+                                fader = v;
+                            }
+                            let look = crate::channel::Knob {
+                                size: 34.0,
+                                min: 0.0,
+                                default: None,
+                                tint: pal.accent,
+                                hover: "",
+                            };
+                            places[1] =
+                                on_screen(ui.next_widget_position() + egui::vec2(17.0, 17.0));
+                            let id = ui.make_persistent_id("knob");
+                            if let Some(v) = crate::channel::knob(ui, id, knob, look, &pal) {
+                                knob = v;
+                            }
+                        });
+                    });
+                    ui.allocate_space(egui::vec2(10.0, 2000.0));
+                });
+                scrolled = shown.state.clamped_offset().y;
+            });
+            out.textures_delta.clear();
+            (fader, knob, scrolled)
+        };
+        for _ in 0..3 {
+            frame(None, &mut places);
+        }
+        let [over_fader, over_knob] = places;
+        frame(Some(over_fader), &mut places);
+        let mut now = (0.0, 0.0, 0.0);
+        for _ in 0..30 {
+            now = frame(None, &mut places);
+        }
+        assert!(
+            now.0 < 0.5 && now.1 == 0.5,
+            "only the fader, at {scale}: {now:?}"
+        );
+        assert_eq!(now.2, 0.0, "the page stays put, at {scale}");
+
+        let moved = now.0;
+        frame(Some(over_knob), &mut places);
+        for _ in 0..30 {
+            now = frame(None, &mut places);
+        }
+        assert!(
+            now.1 < 0.5 && now.0 == moved,
+            "only the knob, at {scale}: {now:?}"
+        );
+        assert_eq!(now.2, 0.0, "the page stays put, at {scale}");
+
+        // Away from both, the wheel scrolls the page as usual.
+        let (fader_was, knob_was) = (now.0, now.1);
+        frame(Some(egui::pos2(500.0, 100.0)), &mut places);
+        for _ in 0..30 {
+            now = frame(None, &mut places);
+        }
+        assert!(now.2 > 0.0, "the page scrolls, at {scale}");
+        assert_eq!((now.0, now.1), (fader_was, knob_was));
+    }
+}

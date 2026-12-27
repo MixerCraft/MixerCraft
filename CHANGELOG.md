@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.2
+
+* The mouse wheel moves a fader when the pointer is directly over it, as it does a knob. This works on the mixer, on
+  plugin pages and in the pop-out windows, at every size.
+* Turning the wheel over a knob no longer scrolls the page as well.
+
 ## 0.9.1
 
 * **Avoid volume jumps** and **Wrap channels onto rows** are now buttons beside the profile name on the Mixer
