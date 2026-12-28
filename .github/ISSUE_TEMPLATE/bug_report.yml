@@ -118,7 +118,7 @@ body:
     attributes:
       label: MixerCraft version
       description: Bottom right of the window.
-      placeholder: "0.6.1"
+      placeholder: "0.9.6"
     validations:
       required: true
   - type: input
@@ -142,7 +142,7 @@ body:
     attributes:
       label: Plugins and other software involved
       description: The name and version of each plugin, and of the program it controls.
-      placeholder: "OBS Studio plugin 1.0.1, OBS 32"
+      placeholder: "OBS Studio plugin 1.0.2, OBS 32"
   - type: input
     id: time
     attributes:

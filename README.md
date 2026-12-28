@@ -48,6 +48,9 @@ the first run (**More info › Run anyway**).
 * Monitor brightness on a fader, for monitors that support DDC/CI.
 * **Avoid volume jumps**, for when the fader and the volume are apart.
 * One scrolling row, or channels wrapped onto several rows.
+* Make the strips bigger or smaller, from 50 % to 200 %.
+* **Strips only** shrinks the window to just the channels, and a pin keeps them in front of other windows.
+* Choose whether a second **Solo** moves the solo or adds to it.
 
 ### Controller settings (the cog on each channel and button)
 * Buttons act on press, release or every change.
@@ -95,6 +98,8 @@ Recording other people may need their consent where you live.
 * Built-in store for profiles and plugins, with verified downloads.
 * Automatic update check with **Download and install** or **Skip update** (can be turned off).
 * Delete a turned-off plugin from the Plugins page. Its settings are kept.
+* A log for every plugin, with passwords blanked out.
+* Pop a plugin's strips out into a small window of their own.
 * Newer versions of your plugins are offered at start-up, or with **Check for updates** on the Plugins page.
 * Troubleshooting tab with a live view of what the controller sends, and optional activity and MIDI logs.
 * Mouse back and forward buttons move between pages.
@@ -236,7 +241,7 @@ Editing the repository never builds or publishes anything. A release happens onl
 1. Optionally add a `## <version>` section to [CHANGELOG.md](CHANGELOG.md) for the release notes. Without one,
    GitHub writes them from the commits.
 2. On GitHub, open **Actions › Release › Run workflow**.
-3. Type the new version number, such as `0.6.0`, and click **Run workflow**.
+3. Type the new version number, such as `1.0.0`, and click **Run workflow**.
 
 It runs the tests, puts the number into `Cargo.toml`, builds, and publishes the release. Running copies of
 MixerCraft then offer the update. Versions below 1.0 are marked as pre-releases. The tests can also be run on

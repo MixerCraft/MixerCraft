@@ -164,5 +164,5 @@ Pages are checked before they are drawn: at most 12 levels deep, 3000 elements a
 
 ## Example
 
-The Discord plugin (`Plugins/com.mixercraft.discord` in MixerCraft, or `plugins/Discord.mc` in MixerCraft-Plugins) builds
+The Discord plugin (`plugins/Discord.mc` in MixerCraft-Plugins) builds
 a live page with toggles, sliders and one row per person in your voice channel.
