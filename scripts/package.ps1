@@ -13,8 +13,6 @@ New-Item -ItemType Directory -Force $dist | Out-Null
 
 Copy-Item "target\release\MixerCraft.exe" $dist
 Copy-Item -Recurse "assets\Node" "$dist\Node"
-# No profiles or plugins are packaged: each user installs the ones they want from the store.
-Copy-Item -Recurse docs "$dist\docs"
-Copy-Item README.md, CHANGELOG.md $dist
-if (Test-Path LICENSE) { Copy-Item LICENSE $dist }
+# Only what MixerCraft needs to run. Profiles and plugins come from the store; the guides, licence
+# and changelog are online.
 Write-Host "Done: $dist"

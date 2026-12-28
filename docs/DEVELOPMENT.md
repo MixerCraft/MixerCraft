@@ -8,8 +8,8 @@ building and the source layout, and [RELEASING.md](RELEASING.md) for publishing 
 - Write the name as `MixerCraft`, including in file and folder paths.
 - The program is portable: everything it saves stays in folders beside it.
 - Never ship credentials. Discord's Client ID and Secret belong in the user's `Settings` folder.
-- A release contains no profiles or plugins: they come from the store, so updates cannot undo what a user has
-  installed, deleted or changed.
+- A release contains only the program and Node.js. Profiles and plugins are not included: they come from the
+  store, so updates cannot undo what a user has installed, deleted or changed.
 - Profiles stay in MIDI Mixer's format. MixerCraft's own button and fader settings are stored with the settings.
 - Buttons, gestures and their behaviour are all chosen by the user.
 - Recording captures from the moment it starts.
