@@ -24,7 +24,7 @@ jobs:
     name: Post to Discord
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Post the announcement
         env:
           VERSION: ${{ inputs.version }}
