@@ -115,6 +115,8 @@ pub struct MixerCraft {
     watched_inputs: Vec<String>,
     /// Set when keeping a microphone open failed, so it is not retried every frame.
     watched_inputs_failed: bool,
+    /// Whether the last listing from Windows audio failed (so it is logged once, not ten times a second).
+    audio_failing: bool,
     /// Lets the MIDI thread wake the window when a message arrives.
     egui_ctx: Option<egui::Context>,
     /// The Settings tab in view.
@@ -607,6 +609,7 @@ impl MixerCraft {
             scribble_at: Instant::now(),
             watched_inputs: Vec::new(),
             watched_inputs_failed: false,
+            audio_failing: false,
             egui_ctx: None,
             settings_tab: SettingsTab::General,
             mm_import: None,

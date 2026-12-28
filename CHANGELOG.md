@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.7
+
+* Fixed: after one slow answer from Windows audio (waking from sleep, or plugging in a device), MixerCraft could stop
+  controlling volumes and seeing new apps until it was restarted. It now recovers by itself.
+* The download is smaller: it holds only MixerCraft and Node.js.
+
 ## 0.9.6
 
 * The download no longer contains profiles or plugins. Install the ones you want from the **Store** page. Anything

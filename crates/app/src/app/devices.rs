@@ -294,9 +294,20 @@ impl MixerCraft {
             // Microphones on a channel are kept awake so their level shows even when no other program
             // is recording from them. Done before reading the levels, so they are the first to show.
             self.watch_assigned_inputs();
-            if let Ok(s) = self.audio.sessions() {
-                self.sessions = s;
-                self.apps_read = true;
+            // Logged once when Windows audio stops answering and once when it is back.
+            match self.audio.sessions() {
+                Ok(s) => {
+                    self.sessions = s;
+                    self.apps_read = true;
+                    if std::mem::take(&mut self.audio_failing) {
+                        crate::log_info!("Windows audio is answering again");
+                    }
+                }
+                Err(e) => {
+                    if !std::mem::replace(&mut self.audio_failing, true) {
+                        crate::log_warn!("Windows audio stopped answering. Details: {e}");
+                    }
+                }
             }
             if let Ok(p) = self.audio.device_peaks() {
                 self.device_peaks = p.into_iter().collect();
